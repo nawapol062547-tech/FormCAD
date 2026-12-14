@@ -219,6 +219,7 @@ export interface ValidationIssue {
   severity: 'error' | 'warning';
   code: string;
   message: string;
+  face?: CabinetFaceId;
 }
 
 export interface BoxComputedLayout {
@@ -298,5 +299,6 @@ export interface ExportReceipt {
   byteLength: number;
   triangleCount: number;
   timestamp: string;
+  exportedAtMs?: number;
   note: string;
 }

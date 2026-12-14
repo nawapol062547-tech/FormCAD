@@ -1827,3 +1827,67 @@ test('buildOrganizerBoxGroup and buildElectricalEnclosureGroup support includeAn
   assert.ok(encPreviewBodies.every((b) => b.analyticBrep === undefined));
   disposeObject3D(encPreview);
 });
+
+test('computeEnclosureLayout reports same DFM error code independently across multiple faces', () => {
+  const frontRect: RectCutoutFaceEquipment = {
+    ...(createDefaultEquipmentItem('rect', 'front', 'oob_front') as RectCutoutFaceEquipment),
+    width: 120,
+    height: 80,
+    offsetX: 160,
+    offsetY: 0,
+  };
+  const leftRect: RectCutoutFaceEquipment = {
+    ...(createDefaultEquipmentItem('rect', 'left', 'oob_left') as RectCutoutFaceEquipment),
+    width: 120,
+    height: 80,
+    offsetX: 160,
+    offsetY: 0,
+  };
+  const layout = computeEnclosureLayout({
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    width: 300,
+    height: 360,
+    depth: 220,
+    equipment: [frontRect, leftRect],
+  });
+  const rectIssues = layout.issues.filter((i) => i.code === 'RECT_OUT_OF_BOUNDS');
+  assert.equal(rectIssues.length, 2, 'Expected RECT_OUT_OF_BOUNDS reported for both front and left faces');
+  const faces = new Set(rectIssues.map((i) => i.face));
+  assert.ok(faces.has('front'), 'Expected front face tagged on DFM issue');
+  assert.ok(faces.has('left'), 'Expected left face tagged on DFM issue');
+});
+
+test('computeBoxLayout subtracts vertical corner fillet volume from volumeCm3 and massKg', () => {
+  const sharp = computeBoxLayout({ ...DEFAULT_BOX_PARAMS, cornerFillet: 0, baseChamfer: 0 }, 'pla');
+  const rounded = computeBoxLayout({ ...DEFAULT_BOX_PARAMS, cornerFillet: 12, baseChamfer: 0 }, 'pla');
+  assert.ok(
+    rounded.volumeCm3 < sharp.volumeCm3,
+    `Expected rounded box volume (${rounded.volumeCm3}) < sharp box volume (${sharp.volumeCm3})`,
+  );
+  assert.ok(
+    rounded.massKg < sharp.massKg,
+    `Expected rounded box mass (${rounded.massKg}) < sharp box mass (${sharp.massKg})`,
+  );
+});
+
+test('buildElectricalEnclosureGroup keeps isCadSolid=true on rear door even when excluded from STEP export', () => {
+  const group = buildElectricalEnclosureGroup(
+    { ...DEFAULT_ENCLOSURE_PARAMS, includeRearCoverInExport: false },
+    'a5052',
+    { showPreviewHardware: false, includeAnalyticBrep: false },
+  );
+  const nonExportableSolids: THREE.Mesh[] = [];
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.userData.exportable === false && obj.userData.isCadSolid === true) {
+      nonExportableSolids.push(obj);
+    }
+  });
+  assert.ok(
+    nonExportableSolids.length >= 1,
+    'Rear door excluded from STEP export must still have userData.isCadSolid === true for Wireframe/X-Ray modes',
+  );
+  const exportedBodies = extractSolidBodies(group);
+  assert.equal(exportedBodies.length, 1, 'Only cabinet body should be exported when includeRearCoverInExport=false');
+  disposeObject3D(group);
+});
+

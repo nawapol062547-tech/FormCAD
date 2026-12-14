@@ -237,6 +237,7 @@ export function addCadMesh(
   options: {
     name: string;
     exportable: boolean;
+    isCadSolid?: boolean;
     castShadow?: boolean;
     receiveShadow?: boolean;
     showEdges?: boolean;
@@ -249,7 +250,7 @@ export function addCadMesh(
   mesh.castShadow = options.castShadow ?? true;
   mesh.receiveShadow = options.receiveShadow ?? true;
   mesh.userData.exportable = options.exportable;
-  mesh.userData.isCadSolid = options.exportable;
+  mesh.userData.isCadSolid = options.isCadSolid ?? true;
   if (options.analyticBrep) {
     mesh.userData.analyticBrep = options.analyticBrep;
   }

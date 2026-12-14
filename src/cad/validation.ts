@@ -681,6 +681,12 @@ export function computeBoxLayout(
   const safeInnerH = Math.max(0, innerHeight);
   const perimeterLen = 2 * (params.width + params.depth);
   const chamferRemovedVol = 0.5 * effChamfer * effChamfer * perimeterLen;
+  const innerFillet = Math.max(0, effFillet - params.wallThickness);
+  const filletCornerFactor = 4 - Math.PI;
+  const filletRemovedVol =
+    filletCornerFactor *
+    (effFillet * effFillet * params.bottomThickness +
+      (effFillet * effFillet - innerFillet * innerFillet) * safeInnerH);
 
   const outerBaseVol = params.width * params.depth * params.bottomThickness;
   const perimeterArea = params.width * params.depth - safeInnerW * safeInnerD;
@@ -696,7 +702,14 @@ export function computeBoxLayout(
 
   const volumeMm3 = Math.max(
     0,
-    outerBaseVol + wallVol + xDivVol + zDivVol - intersectVol - chamferRemovedVol + decorVolMm3,
+    outerBaseVol +
+      wallVol +
+      xDivVol +
+      zDivVol -
+      intersectVol -
+      chamferRemovedVol -
+      filletRemovedVol +
+      decorVolMm3,
   );
   const volumeCm3 = volumeMm3 / 1000;
   const density = MATERIAL_FINISHES[materialId]?.densityGcm3 ?? 1.24;
@@ -772,11 +785,17 @@ export function computeEnclosureLayout(
     };
   }
 
-  const issueCodes = new Set<string>();
-  const pushIssue = (severity: 'error' | 'warning', code: string, message: string) => {
-    if (issueCodes.has(code)) return;
-    issueCodes.add(code);
-    issues.push({ severity, code, message });
+  const issueKeys = new Set<string>();
+  const pushIssue = (
+    severity: 'error' | 'warning',
+    code: string,
+    message: string,
+    face?: CabinetFaceId,
+  ) => {
+    const key = face ? `${code}:${face}` : code;
+    if (issueKeys.has(key)) return;
+    issueKeys.add(key);
+    issues.push(face ? { severity, code, message, face } : { severity, code, message });
   };
 
   if (effFillet > 0 && effFillet < t * 0.4) {
@@ -869,6 +888,7 @@ export function computeEnclosureLayout(
           'error',
           'FAN_BOLT_OVERLAP',
           `ระยะรูยึดน็อตพัดลม (${boltPitch} mm) บน${FACE_LABEL_TH[item.face]} ชิดหรือชนกับรูพัดลม Ø${fanDia} mm`,
+          item.face,
         );
       }
 
@@ -878,6 +898,7 @@ export function computeEnclosureLayout(
           'error',
           'FAN_SPACING_TOO_TIGHT',
           `ระยะห่างระหว่างพัดลม (${item.spacing} mm) บน${FACE_LABEL_TH[item.face]} ชิดเกินไป`,
+          item.face,
         );
       }
 
@@ -924,6 +945,7 @@ export function computeEnclosureLayout(
           'error',
           item.type === 'switch' ? 'SWITCH_OVERLAP_X' : 'CABLE_OVERLAP',
           `ระยะห่างแนวนอน (${item.spacingX} mm) บน${FACE_LABEL_TH[item.face]} ชิดเกินกว่าขนาดรู Ø${item.diameter} mm`,
+          item.face,
         );
       }
       if (rows > 1 && item.spacingY < item.diameter + 5) {
@@ -931,6 +953,7 @@ export function computeEnclosureLayout(
           'error',
           item.type === 'switch' ? 'SWITCH_OVERLAP_Y' : 'CABLE_OVERLAP',
           `ระยะห่างแนวตั้ง (${item.spacingY} mm) บน${FACE_LABEL_TH[item.face]} ชิดเกินกว่าขนาดรู Ø${item.diameter} mm`,
+          item.face,
         );
       }
 
@@ -979,6 +1002,7 @@ export function computeEnclosureLayout(
           'error',
           r.kind === 'plc' ? 'PLC_EXCEEDS_WIDTH' : 'RECT_OUT_OF_BOUNDS',
           `${r.kind === 'plc' ? 'ช่องจอ PLC' : 'ช่องสี่เหลี่ยม'}บน${FACE_LABEL_TH[face]} กว้างหรือเยื้องเกินขอบด้านข้างของตู้`,
+          face,
         );
       }
       if (r.bottom < -maxHalfV || r.top > maxHalfV) {
@@ -986,6 +1010,7 @@ export function computeEnclosureLayout(
           'error',
           r.kind === 'plc' ? 'PLC_EXCEEDS_HEIGHT' : 'RECT_OUT_OF_BOUNDS',
           `${r.kind === 'plc' ? 'ช่องจอ PLC' : 'ช่องสี่เหลี่ยม'}บน${FACE_LABEL_TH[face]} สูงหรือเยื้องเกินขอบบน/ล่างของตู้`,
+          face,
         );
       }
     }
@@ -1003,6 +1028,7 @@ export function computeEnclosureLayout(
             'error',
             'FACE_FEATURE_COLLISION',
             `ช่องเจาะสี่เหลี่ยมบน${FACE_LABEL_TH[face]} ซ้อนทับหรือชิดกันมากเกินไป`,
+            face,
           );
         }
       }
@@ -1045,6 +1071,7 @@ export function computeEnclosureLayout(
           'error',
           code,
           `ตำแหน่งรู${kindLabel}บน${FACE_LABEL_TH[face]} ออกนอกพื้นที่ปลอดภัยของผนังตู้`,
+          face,
         );
       }
 
@@ -1059,6 +1086,7 @@ export function computeEnclosureLayout(
             'error',
             r.kind === 'plc' ? 'SWITCH_PLC_COLLISION' : 'FACE_FEATURE_COLLISION',
             `รูอุปกรณ์บน${FACE_LABEL_TH[face]} ชนหรือชิดช่องสี่เหลี่ยม/จอ PLC มากเกินไป`,
+            face,
           );
         }
       }
@@ -1073,6 +1101,7 @@ export function computeEnclosureLayout(
             'error',
             'FACE_FEATURE_COLLISION',
             `รูอุปกรณ์บน${FACE_LABEL_TH[face]} ซ้อนทับหรือชิดกันมากเกินไป`,
+            face,
           );
         }
       }

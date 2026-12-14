@@ -269,7 +269,13 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => onDoorAngleChange(isDoorOpen ? 0 : 105)}
+                onClick={() => {
+                  const nextAngle = isDoorOpen ? 0 : 105;
+                  onDoorAngleChange(nextAngle);
+                  if (nextAngle > 0) {
+                    onFocusFaceCamera('rear');
+                  }
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   isDoorOpen
                     ? 'bg-[#14171F] text-white dark:bg-[#F3F4F6] dark:text-[#11141B]'

@@ -143,7 +143,7 @@ export const PlcEquipmentEditor: React.FC<BaseEditorProps<PlcFaceEquipment>> = (
         id={`plc-w-${item.id}`}
         label={t.plcWidth}
         value={item.width}
-        min={30}
+        min={24}
         max={Math.max(40, Math.round(maxU * 2))}
         step={0.5}
         onChange={(width) =>
@@ -154,7 +154,7 @@ export const PlcEquipmentEditor: React.FC<BaseEditorProps<PlcFaceEquipment>> = (
         id={`plc-h-${item.id}`}
         label={t.plcHeight}
         value={item.height}
-        min={25}
+        min={24}
         max={Math.max(40, Math.round(maxV * 2))}
         step={0.5}
         onChange={(height) =>
@@ -320,7 +320,7 @@ export const FanEquipmentEditor: React.FC<BaseEditorProps<FanFaceEquipment>> = (
       id={`fan-dia-${item.id}`}
       label={t.fanDiameter}
       value={item.fanDiameter}
-      min={24}
+      min={20}
       max={180}
       step={1}
       onChange={(fanDiameter) =>
