@@ -1,0 +1,130 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "IBM Plex Sans Thai", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-display: "Plus Jakarta Sans", "IBM Plex Sans Thai", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    color: #14171f;
+    background-color: #f4f5f7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark,
+  html.dark body {
+    color: #eceff4;
+    background-color: #0b0d12;
+    color-scheme: dark;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Ultra-clean Shapr3D / Dieter Rams minimalist precision slider */
+input[type="range"].cad-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(20, 23, 31, 0.14);
+  outline: none;
+  transition: background 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].cad-slider:hover {
+  background: rgba(20, 23, 31, 0.24);
+}
+
+html.dark input[type="range"].cad-slider {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html.dark input[type="range"].cad-slider:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+input[type="range"].cad-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #14171f;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+
+html.dark input[type="range"].cad-slider::-webkit-slider-thumb {
+  background: #f3f4f6;
+  border-color: #11141b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  background: #2563eb;
+}
+
+html.dark input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+  background: #60a5fa;
+}
+
+input[type="range"].cad-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #14171f;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+}
+
+html.dark input[type="range"].cad-slider::-moz-range-thumb {
+  background: #f3f4f6;
+  border-color: #11141b;
+}
+
+/* Whisper-thin minimalist scrollbar */
+.cad-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.cad-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cad-scroll::-webkit-scrollbar-thumb {
+  background: rgba(20, 23, 31, 0.14);
+  border-radius: 9999px;
+}
+
+.cad-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 23, 31, 0.28);
+}
+
+html.dark .cad-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html.dark .cad-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}

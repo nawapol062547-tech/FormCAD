@@ -1,0 +1,6 @@
+{
+  "name": "FormCAD Studio",
+  "description": "โปรแกรมออกแบบโมเดล 3 มิติเชิงวิศวกรรมแบบพาราเมตริกสำหรับกล่องแบ่งช่องและตู้ควบคุมไฟฟ้าเครื่องจักร พร้อมพรีวิว 3 มิติและส่งออกไฟล์ STL, STEP และ SLDPRT",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
