@@ -72,12 +72,19 @@ export const BOX_DECORATION_MOTIFS: BoxDecorationMotifMeta[] = [
   },
 ];
 
+let uniqueIdSeq = 0;
+
+function nextUniqueIdSuffix(): string {
+  uniqueIdSeq += 1;
+  return `${Date.now().toString(36)}_${uniqueIdSeq.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function createDefaultBoxDecoration(
   motif: BoxDecorationMotif,
   face: BoxWallFaceId,
   idSuffix?: string,
 ): BoxWallDecoration {
-  const id = `decor_${motif}_${face}_${idSuffix ?? Date.now().toString(36)}`;
+  const id = `decor_${motif}_${face}_${idSuffix ?? nextUniqueIdSuffix()}`;
   if (motif === 'lotus') {
     return {
       id,
@@ -306,7 +313,7 @@ export function createDefaultEquipmentItem(
   face: CabinetFaceId,
   idSuffix?: string,
 ): FaceEquipmentItem {
-  const id = `${type}_${face}_${idSuffix ?? Date.now().toString(36)}`;
+  const id = `${type}_${face}_${idSuffix ?? nextUniqueIdSuffix()}`;
   if (type === 'plc') {
     const item: PlcFaceEquipment = {
       id,
@@ -408,7 +415,6 @@ export const DEFAULT_ENCLOSURE_PARAMS: EnclosureParams = {
   wallThickness: 2.5,
   edgeFillet: DEFAULT_CABINET_EDGE_FILLET_MM,
   rearCoverThickness: 22,
-  flangeWidth: 16,
   includeRearCoverInExport: true,
   equipment: [
     {
@@ -554,7 +560,6 @@ export const ENCLOSURE_QUICK_PRESETS: QuickPreset<EnclosureParams>[] = [
       wallThickness: 2.5,
       edgeFillet: DEFAULT_CABINET_EDGE_FILLET_MM,
       rearCoverThickness: 24,
-      flangeWidth: 18,
       includeRearCoverInExport: true,
       equipment: [
         {
@@ -625,7 +630,6 @@ export const ENCLOSURE_QUICK_PRESETS: QuickPreset<EnclosureParams>[] = [
       wallThickness: 2.0,
       edgeFillet: DEFAULT_CABINET_EDGE_FILLET_MM,
       rearCoverThickness: 20,
-      flangeWidth: 16,
       includeRearCoverInExport: true,
       equipment: [
         {

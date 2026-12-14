@@ -1755,4 +1755,75 @@ test('STEP AP214 exports mathematically smooth analytic B-Rep surfaces (CYLINDRI
   assert.equal(std100Stats.planesByY.get('+Y@100.00'), 1, 'Box_Std100: top rim at y=100 must be 1 continuous PLANE');
 });
 
+test('createDefaultEquipmentItem and createDefaultBoxDecoration produce collision-free IDs in rapid succession', () => {
+  const equipIds = new Set<string>();
+  const decorIds = new Set<string>();
+  for (let i = 0; i < 50; i++) {
+    equipIds.add(createDefaultEquipmentItem('switch', 'front').id);
+    decorIds.add(createDefaultBoxDecoration('lotus', 'front').id);
+  }
+  assert.equal(equipIds.size, 50, 'Expected 50 unique equipment IDs');
+  assert.equal(decorIds.size, 50, 'Expected 50 unique box decoration IDs');
+});
 
+test('fitAndPlaceEquipmentOnFace downsizes fans using exact FAN_MODEL_PRESETS specs (no drift)', () => {
+  const shallowCabinet: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    depth: 120,
+    rearCoverThickness: 20,
+    wallThickness: 2.0,
+    edgeFillet: 2.0,
+    equipment: [],
+  };
+  const largeFan: FanFaceEquipment = {
+    ...(createDefaultEquipmentItem('fan', 'left', 'fan_drift_check') as FanFaceEquipment),
+    presetId: 'fan_120',
+    fanDiameter: 114,
+    boltPitch: 105,
+    boltHoleDiameter: 4.5,
+    spacing: 136,
+  };
+  const fitted = fitAndPlaceEquipmentOnFace(shallowCabinet, largeFan, 'left');
+  const expectedPreset = FAN_MODEL_PRESETS.find((p) => p.id === fitted.presetId);
+  assert.ok(expectedPreset, `Fitted fan preset ${fitted.presetId} must exist in FAN_MODEL_PRESETS`);
+  assert.equal(fitted.fanDiameter, expectedPreset.cutoutDiameter);
+  assert.equal(fitted.boltPitch, expectedPreset.boltPitch);
+  assert.equal(fitted.boltHoleDiameter, expectedPreset.boltHoleDiameter);
+  assert.equal(fitted.spacing, expectedPreset.frameSizeMm + 16);
+});
+
+test('buildOrganizerBoxGroup and buildElectricalEnclosureGroup support includeAnalyticBrep=false and includeEdges=false', () => {
+  const boxPreview = buildOrganizerBoxGroup(DEFAULT_BOX_PARAMS, 'pla', {
+    includeAnalyticBrep: false,
+    includeEdges: true,
+  });
+  const boxPreviewBodies = extractSolidBodies(boxPreview);
+  assert.equal(boxPreviewBodies.length, 1);
+  assert.equal(boxPreviewBodies[0].analyticBrep, undefined);
+  disposeObject3D(boxPreview);
+
+  const boxExport = buildOrganizerBoxGroup(DEFAULT_BOX_PARAMS, 'pla', {
+    includeAnalyticBrep: true,
+    includeEdges: false,
+  });
+  let boxEdgeCount = 0;
+  boxExport.traverse((obj) => {
+    if (obj instanceof THREE.LineSegments) boxEdgeCount++;
+  });
+  assert.equal(boxEdgeCount, 0, 'Export build with includeEdges=false should emit 0 LineSegments');
+  disposeObject3D(boxExport);
+
+  const encPreview = buildElectricalEnclosureGroup(DEFAULT_ENCLOSURE_PARAMS, 'a5052', {
+    showPreviewHardware: false,
+    includeAnalyticBrep: false,
+    includeEdges: false,
+  });
+  let encEdgeCount = 0;
+  encPreview.traverse((obj) => {
+    if (obj instanceof THREE.LineSegments) encEdgeCount++;
+  });
+  assert.equal(encEdgeCount, 0);
+  const encPreviewBodies = extractSolidBodies(encPreview);
+  assert.ok(encPreviewBodies.every((b) => b.analyticBrep === undefined));
+  disposeObject3D(encPreview);
+});

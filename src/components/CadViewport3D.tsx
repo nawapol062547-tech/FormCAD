@@ -320,6 +320,10 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     doorAngleDeg,
   };
 
+  const syncedPropsRef = useRef<
+    (typeof latestPropsRef.current & { cameraModelType: ModelType }) | null
+  >(null);
+
   // Mount Three.js WebGLRenderer & Scene ONCE
   useEffect(() => {
     const container = mountRef.current;
@@ -371,7 +375,9 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     scene.fog = new THREE.Fog(0xeaeef3, 18, 46);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    const roomEnvironment = new RoomEnvironment();
+    const envRT = pmremGenerator.fromScene(roomEnvironment, 0.04);
+    roomEnvironment.dispose();
     scene.environment = envRT.texture;
     pmremGenerator.dispose();
 
@@ -607,7 +613,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       requestRender();
     };
 
-    const applyTheme = (nextTheme: ThemeMode) => {
+    const applyTheme = (nextTheme: ThemeMode, shouldRebuildGuides = true) => {
       const isDark = nextTheme === 'dark';
       const bgHex = isDark ? 0x0c0e13 : 0xf3f4f6;
       scene.background = new THREE.Color(bgHex);
@@ -632,7 +638,9 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       gridHelper.position.y = 0.001;
       scene.add(gridHelper);
 
-      rebuildGuides();
+      if (shouldRebuildGuides) {
+        rebuildGuides();
+      }
     };
 
     const applyDisplayMode = (mode: DisplayMode) => {
@@ -727,12 +735,15 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       let dMm: number;
 
       if (p.modelType === 'organizer_box') {
-        built = buildOrganizerBoxGroup(p.boxParams, p.materialId);
+        built = buildOrganizerBoxGroup(p.boxParams, p.materialId, {
+          includeAnalyticBrep: false,
+        });
         wMm = Math.min(340, p.boxParams.width);
         dMm = Math.min(340, p.boxParams.depth);
       } else {
         built = buildElectricalEnclosureGroup(p.enclosureParams, p.materialId, {
           showPreviewHardware: p.showPreviewHardware,
+          includeAnalyticBrep: false,
         });
         wMm = p.enclosureParams.width;
         dMm = p.enclosureParams.depth;
@@ -767,9 +778,13 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       },
     };
 
-    applyTheme(latestPropsRef.current.theme);
+    applyTheme(latestPropsRef.current.theme, false);
     rebuildModel();
     computePresetCamera('iso');
+    syncedPropsRef.current = {
+      ...latestPropsRef.current,
+      cameraModelType: latestPropsRef.current.modelType,
+    };
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
@@ -818,31 +833,63 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       envRT.dispose();
       renderer.dispose();
       sceneApiRef.current = null;
+      syncedPropsRef.current = null;
     };
   }, []);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.theme === theme) return;
+    synced.theme = theme;
     sceneApiRef.current?.applyTheme(theme);
   }, [theme]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (
+      !synced ||
+      (synced.modelType === modelType &&
+        synced.boxParams === boxParams &&
+        synced.enclosureParams === enclosureParams &&
+        synced.materialId === materialId &&
+        synced.showPreviewHardware === showPreviewHardware)
+    ) {
+      return;
+    }
+    synced.modelType = modelType;
+    synced.boxParams = boxParams;
+    synced.enclosureParams = enclosureParams;
+    synced.materialId = materialId;
+    synced.showPreviewHardware = showPreviewHardware;
     sceneApiRef.current?.rebuildModel();
   }, [modelType, boxParams, enclosureParams, materialId, showPreviewHardware]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.showDimensions === showDimensions) return;
+    synced.showDimensions = showDimensions;
     sceneApiRef.current?.rebuildGuides();
   }, [showDimensions]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.cameraModelType === modelType) return;
+    synced.cameraModelType = modelType;
     setActiveCameraPreset('iso');
     sceneApiRef.current?.setCameraPreset('iso');
   }, [modelType]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.displayMode === displayMode) return;
+    synced.displayMode = displayMode;
     sceneApiRef.current?.applyDisplayMode(displayMode);
   }, [displayMode]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.doorAngleDeg === doorAngleDeg) return;
+    synced.doorAngleDeg = doorAngleDeg;
     sceneApiRef.current?.setDoorTargetDeg(doorAngleDeg);
   }, [doorAngleDeg]);
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { formatMass, formatThb } from '../cad/validation';
 import type { CabinetCostEstimate, ExportReceipt } from '../cad/types';
 import type { Translations } from '../i18n/translations';
@@ -11,6 +11,7 @@ interface ExportBarProps {
   surfaceAreaCm2: number;
   materialLabel: string;
   cabinetCostEstimate?: CabinetCostEstimate | null;
+  hasErrors?: boolean;
   isExporting: boolean;
   lastReceipt: ExportReceipt | null;
   showStlOption?: boolean;
@@ -31,6 +32,7 @@ export const ExportBar: React.FC<ExportBarProps> = ({
   surfaceAreaCm2,
   materialLabel,
   cabinetCostEstimate = null,
+  hasErrors = false,
   isExporting,
   lastReceipt,
   showStlOption = false,
@@ -144,6 +146,18 @@ export const ExportBar: React.FC<ExportBarProps> = ({
         </div>
       )}
 
+      {/* Subtle DFM Export Warning when geometric errors exist */}
+      {hasErrors && (
+        <div
+          role="note"
+          data-testid="export-dfm-warning"
+          className="flex items-start gap-1.5 rounded-md border border-red-500/20 bg-red-500/[0.05] px-2.5 py-1.5 text-[11px] leading-snug text-red-700 dark:text-red-300"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-500" />
+          <span>{t.exportWarningHasErrors}</span>
+        </div>
+      )}
+
       {/* Compact Minimalist Primary Export Actions */}
       {showStlOption && onExportStl ? (
         <div className="grid grid-cols-2 gap-1.5">
@@ -190,14 +204,19 @@ export const ExportBar: React.FC<ExportBarProps> = ({
         >
           <div className="flex items-start gap-1.5">
             <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 space-y-0.5">
               <p className="font-medium truncate">
                 {t.exportSuccessPrefix}{' '}
                 <span className="font-mono-num">{lastReceipt.filename}</span>
               </p>
               <p className="text-[10.5px] opacity-80 font-mono-num">
-                {formatBytes(lastReceipt.byteLength)} · {lastReceipt.triangleCount.toLocaleString()} triangles
+                {formatBytes(lastReceipt.byteLength)} · {lastReceipt.triangleCount.toLocaleString()} triangles · {lastReceipt.timestamp}
               </p>
+              {lastReceipt.note && (
+                <p className="text-[10.5px] leading-snug opacity-80">
+                  {lastReceipt.note}
+                </p>
+              )}
             </div>
           </div>
         </div>
