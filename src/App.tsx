@@ -66,34 +66,176 @@ interface StoredState {
   enclosure: EnclosureParams;
 }
 
+function safeFinite(val: unknown, fallback: number, min: number, max: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
+function safeInt(val: unknown, fallback: number, min: number, max: number): number {
+  return Math.round(safeFinite(val, fallback, min, max));
+}
+
+function isValidBoxDecoration(item: unknown): item is OrganizerBoxParams['decorations'][number] {
+  if (!item || typeof item !== 'object') return false;
+  const d = item as Record<string, unknown>;
+  return (
+    typeof d.id === 'string' &&
+    (d.face === 'front' || d.face === 'back' || d.face === 'left' || d.face === 'right') &&
+    (d.motif === 'lotus' || d.motif === 'cloud') &&
+    typeof d.enabled === 'boolean' &&
+    typeof d.size === 'number' &&
+    Number.isFinite(d.size) &&
+    typeof d.extrusionDepth === 'number' &&
+    Number.isFinite(d.extrusionDepth) &&
+    typeof d.standoffDepth === 'number' &&
+    Number.isFinite(d.standoffDepth) &&
+    typeof d.offsetX === 'number' &&
+    Number.isFinite(d.offsetX) &&
+    typeof d.offsetY === 'number' &&
+    Number.isFinite(d.offsetY) &&
+    typeof d.rotationDeg === 'number' &&
+    Number.isFinite(d.rotationDeg)
+  );
+}
+
+function isValidEquipmentItem(item: unknown): item is EnclosureParams['equipment'][number] {
+  if (!item || typeof item !== 'object') return false;
+  const e = item as Record<string, unknown>;
+  const validFace =
+    e.face === 'front' ||
+    e.face === 'left' ||
+    e.face === 'right' ||
+    e.face === 'top' ||
+    e.face === 'bottom';
+  if (
+    typeof e.id !== 'string' ||
+    !validFace ||
+    typeof e.enabled !== 'boolean' ||
+    typeof e.offsetX !== 'number' ||
+    !Number.isFinite(e.offsetX) ||
+    typeof e.offsetY !== 'number' ||
+    !Number.isFinite(e.offsetY)
+  ) {
+    return false;
+  }
+  switch (e.type) {
+    case 'plc':
+      return (
+        (e.brand === 'seeku' || e.brand === 'keyence' || e.brand === 'custom') &&
+        typeof e.presetId === 'string' &&
+        typeof e.width === 'number' &&
+        Number.isFinite(e.width) &&
+        typeof e.height === 'number' &&
+        Number.isFinite(e.height)
+      );
+    case 'rect':
+      return (
+        typeof e.width === 'number' &&
+        Number.isFinite(e.width) &&
+        typeof e.height === 'number' &&
+        Number.isFinite(e.height) &&
+        typeof e.cornerRadius === 'number' &&
+        Number.isFinite(e.cornerRadius)
+      );
+    case 'fan':
+      return (
+        typeof e.presetId === 'string' &&
+        typeof e.fanDiameter === 'number' &&
+        Number.isFinite(e.fanDiameter) &&
+        typeof e.boltPitch === 'number' &&
+        Number.isFinite(e.boltPitch) &&
+        typeof e.boltHoleDiameter === 'number' &&
+        Number.isFinite(e.boltHoleDiameter) &&
+        typeof e.count === 'number' &&
+        Number.isFinite(e.count) &&
+        typeof e.spacing === 'number' &&
+        Number.isFinite(e.spacing)
+      );
+    case 'switch':
+    case 'cable':
+      return (
+        typeof e.count === 'number' &&
+        Number.isFinite(e.count) &&
+        typeof e.diameter === 'number' &&
+        Number.isFinite(e.diameter) &&
+        typeof e.columns === 'number' &&
+        Number.isFinite(e.columns) &&
+        typeof e.spacingX === 'number' &&
+        Number.isFinite(e.spacingX) &&
+        typeof e.spacingY === 'number' &&
+        Number.isFinite(e.spacingY)
+      );
+    default:
+      return false;
+  }
+}
+
 function clampLoadedBox(raw?: Partial<OrganizerBoxParams>): OrganizerBoxParams {
-  const merged = { ...DEFAULT_BOX_PARAMS, ...(raw ?? {}) };
+  const src = raw ?? {};
+  const height = safeFinite(src.height, DEFAULT_BOX_PARAMS.height, 25, BOX_MAX_DIM_MM);
+  const bottomThickness = safeFinite(
+    src.bottomThickness,
+    DEFAULT_BOX_PARAMS.bottomThickness,
+    0.8,
+    15,
+  );
+  const maxDividerOffset = Math.max(0, Math.floor(height - bottomThickness - 10));
+
   return {
-    ...merged,
-    width: Math.min(BOX_MAX_DIM_MM, Math.max(60, merged.width)),
-    depth: Math.min(BOX_MAX_DIM_MM, Math.max(60, merged.depth)),
-    height: Math.min(BOX_MAX_DIM_MM, Math.max(25, merged.height)),
-    baseChamfer: Math.max(
-      0,
-      Math.min(12, merged.baseChamfer ?? DEFAULT_BOX_PARAMS.baseChamfer),
+    width: safeFinite(src.width, DEFAULT_BOX_PARAMS.width, 60, BOX_MAX_DIM_MM),
+    depth: safeFinite(src.depth, DEFAULT_BOX_PARAMS.depth, 60, BOX_MAX_DIM_MM),
+    height,
+    wallThickness: safeFinite(src.wallThickness, DEFAULT_BOX_PARAMS.wallThickness, 0.8, 12),
+    bottomThickness,
+    dividerThickness: safeFinite(
+      src.dividerThickness,
+      DEFAULT_BOX_PARAMS.dividerThickness,
+      1.0,
+      8,
     ),
-    decorations: Array.isArray(raw?.decorations) ? raw.decorations : [],
+    dividerHeightOffset: safeFinite(
+      src.dividerHeightOffset,
+      DEFAULT_BOX_PARAMS.dividerHeightOffset,
+      0,
+      maxDividerOffset,
+    ),
+    cornerFillet: safeFinite(src.cornerFillet, DEFAULT_BOX_PARAMS.cornerFillet, 0, 25),
+    baseChamfer: safeFinite(src.baseChamfer, DEFAULT_BOX_PARAMS.baseChamfer, 0, 12),
+    columns: safeInt(src.columns, DEFAULT_BOX_PARAMS.columns, 1, 8),
+    rows: safeInt(src.rows, DEFAULT_BOX_PARAMS.rows, 1, 6),
+    decorations: Array.isArray(src.decorations)
+      ? src.decorations.filter(isValidBoxDecoration)
+      : [],
   };
 }
 
 function normalizeLoadedEnclosure(raw?: Partial<EnclosureParams>): EnclosureParams {
-  const merged = {
-    ...DEFAULT_ENCLOSURE_PARAMS,
-    ...(raw ?? {}),
-    edgeFillet:
-      typeof raw?.edgeFillet === 'number' && Number.isFinite(raw.edgeFillet)
-        ? Math.max(0, Math.min(12, raw.edgeFillet))
-        : DEFAULT_CABINET_EDGE_FILLET_MM,
-    equipment: Array.isArray(raw?.equipment)
-      ? raw.equipment
+  const src = raw ?? {};
+  return {
+    width: safeFinite(src.width, DEFAULT_ENCLOSURE_PARAMS.width, 160, 800),
+    height: safeFinite(src.height, DEFAULT_ENCLOSURE_PARAMS.height, 160, 800),
+    depth: safeFinite(src.depth, DEFAULT_ENCLOSURE_PARAMS.depth, 80, 450),
+    wallThickness: safeFinite(
+      src.wallThickness,
+      DEFAULT_ENCLOSURE_PARAMS.wallThickness,
+      1.0,
+      8.0,
+    ),
+    edgeFillet: safeFinite(src.edgeFillet, DEFAULT_CABINET_EDGE_FILLET_MM, 0, 12),
+    rearCoverThickness: safeFinite(
+      src.rearCoverThickness,
+      DEFAULT_ENCLOSURE_PARAMS.rearCoverThickness,
+      10,
+      40,
+    ),
+    includeRearCoverInExport:
+      typeof src.includeRearCoverInExport === 'boolean'
+        ? src.includeRearCoverInExport
+        : DEFAULT_ENCLOSURE_PARAMS.includeRearCoverInExport,
+    equipment: Array.isArray(src.equipment)
+      ? src.equipment.filter(isValidEquipmentItem)
       : DEFAULT_ENCLOSURE_PARAMS.equipment.map((e) => ({ ...e })),
   };
-  return merged;
 }
 
 function loadInitialState(): StoredState {
@@ -300,18 +442,28 @@ export default function App() {
     setFocusCameraRequest((prev) => ({ preset, seq: (prev?.seq ?? 0) + 1 }));
   };
 
-  const handleExportStep = () => {
+  const handleExportStep = async () => {
     setIsExporting(true);
     try {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       const cadGroup =
         modelType === 'organizer_box'
-          ? buildOrganizerBoxGroup(boxParams, activeMaterialId)
+          ? buildOrganizerBoxGroup(boxParams, activeMaterialId, {
+              includeAnalyticBrep: true,
+              includeEdges: false,
+            })
           : buildElectricalEnclosureGroup(enclosureParams, activeMaterialId, {
               showPreviewHardware: false,
+              includeAnalyticBrep: true,
+              includeEdges: false,
             });
-      const meshData = extractTriangleMeshData(cadGroup);
       const solidBodies = extractSolidBodies(cadGroup);
       disposeObject3D(cadGroup);
+
+      const triangleCount = solidBodies.reduce(
+        (sum, body) => sum + body.mesh.triangleCount,
+        0,
+      );
 
       const desc =
         modelType === 'organizer_box'
@@ -327,7 +479,7 @@ export default function App() {
         format: 'step',
         filename,
         byteLength: blob.size,
-        triangleCount: meshData.triangleCount,
+        triangleCount,
         timestamp: new Date().toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US'),
         note: t.receiptStepNote,
       });
@@ -336,10 +488,14 @@ export default function App() {
     }
   };
 
-  const handleExportStl = () => {
+  const handleExportStl = async () => {
     setIsExporting(true);
     try {
-      const cadGroup = buildOrganizerBoxGroup(boxParams, boxMaterialId);
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      const cadGroup = buildOrganizerBoxGroup(boxParams, boxMaterialId, {
+        includeAnalyticBrep: false,
+        includeEdges: false,
+      });
       const meshData = extractTriangleMeshData(cadGroup);
       disposeObject3D(cadGroup);
 
@@ -688,6 +844,7 @@ export default function App() {
             cabinetCostEstimate={
               modelType === 'electrical_enclosure' ? cabinetCostEstimate : null
             }
+            hasErrors={hasErrors}
             isExporting={isExporting}
             lastReceipt={lastReceipt}
             showStlOption={modelType === 'organizer_box'}

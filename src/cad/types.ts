@@ -172,7 +172,6 @@ export interface EnclosureParams {
   wallThickness: number; // sheet metal thickness mm
   edgeFillet: number; // outer cabinet edge fillet radius mm (default 2)
   rearCoverThickness: number; // rear door thickness mm
-  flangeWidth: number; // internal rear margin mm
   includeRearCoverInExport: boolean;
   equipment: FaceEquipmentItem[];
 }

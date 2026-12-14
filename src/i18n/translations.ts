@@ -66,7 +66,6 @@ export interface Translations {
   boxWidth: string;
   boxDepth: string;
   boxHeight: string;
-  boxMaxHint: string;
   boxStructureTitle: string;
   boxWallThickness: string;
   boxBottomThickness: string;
@@ -86,7 +85,6 @@ export interface Translations {
   boxDecorModeHandle: string;
   boxDecorModeRelief: string;
   boxDecorRotation: string;
-  boxDecorSwitchMotif: string;
   boxDecorApplyOpposite: string;
   unitSlot: string;
   unitHole: string;
@@ -175,6 +173,7 @@ export interface Translations {
   costFabLabel: (includesDoor: boolean, isDoubleDoor: boolean) => string;
   costDetailShow: string;
   costDetailHide: string;
+  exportWarningHasErrors: string;
   downloadStepPrimary: string;
   downloadStepShort: string;
   downloadStlPrimary: string;
@@ -258,7 +257,6 @@ const TH: Translations = {
   boxWidth: 'ความกว้างภายนอก (W)',
   boxDepth: 'ความลึกภายนอก (D)',
   boxHeight: 'ความสูงภายนอก (H)',
-  boxMaxHint: 'จำกัดขนาดสูงสุด 340 × 340 × 340 mm',
   boxStructureTitle: 'ความหนาผนัง ลบมุม และ Chamfer ที่ฐาน',
   boxWallThickness: 'ความหนาผนังภายนอก',
   boxBottomThickness: 'ความหนาแผ่นพื้น',
@@ -289,7 +287,6 @@ const TH: Translations = {
   boxDecorModeHandle: 'มือจับลิ้นชัก',
   boxDecorModeRelief: 'นูนติดผนัง',
   boxDecorRotation: 'มุมหมุนลาย',
-  boxDecorSwitchMotif: 'เปลี่ยนลาย',
   boxDecorApplyOpposite: 'คัดลอกติดด้านตรงข้าม',
   unitSlot: 'ช่อง',
   unitHole: 'รู',
@@ -392,6 +389,8 @@ const TH: Translations = {
       : 'ค่าพับ เชื่อมมุม ทำผิว (เฉพาะตัวตู้)',
   costDetailShow: 'รายละเอียด',
   costDetailHide: 'ซ่อน',
+  exportWarningHasErrors:
+    'พบข้อผิดพลาดเชิงวิศวกรรมในแบบ: รูเจาะที่ชนกันหรือเกินขอบจะถูกข้ามอัตโนมัติในไฟล์ส่งออกเพื่อให้โมเดลยังปิดสนิท (watertight)',
   downloadStepPrimary: 'ดาวน์โหลดไฟล์ .STEP (ISO AP214 · 1:1 mm)',
   downloadStepShort: 'ดาวน์โหลด .STEP',
   downloadStlPrimary: 'ดาวน์โหลด .STL',
@@ -475,7 +474,6 @@ const EN: Translations = {
   boxWidth: 'Outer Width (W)',
   boxDepth: 'Outer Depth (D)',
   boxHeight: 'Outer Height (H)',
-  boxMaxHint: 'Maximum envelope capped at 340 × 340 × 340 mm',
   boxStructureTitle: 'Wall Thickness, Fillet & Base Chamfer',
   boxWallThickness: 'Outer Wall Thickness',
   boxBottomThickness: 'Bottom Base Thickness',
@@ -506,7 +504,6 @@ const EN: Translations = {
   boxDecorModeHandle: 'Drawer Pull',
   boxDecorModeRelief: 'Wall Relief',
   boxDecorRotation: 'Rotation Angle',
-  boxDecorSwitchMotif: 'Motif',
   boxDecorApplyOpposite: 'Mirror to Opposite Wall',
   unitSlot: 'pcs',
   unitHole: 'pcs',
@@ -609,6 +606,8 @@ const EN: Translations = {
       : 'Bending, Corner Weld & Finish (Body Only)',
   costDetailShow: 'Breakdown',
   costDetailHide: 'Hide',
+  exportWarningHasErrors:
+    'Design errors detected: overlapping or out-of-bounds cutouts are automatically skipped on export to keep the CAD solid watertight.',
   downloadStepPrimary: 'Download .STEP (ISO AP214 · 1:1 mm)',
   downloadStepShort: 'Download .STEP',
   downloadStlPrimary: 'Download .STL',

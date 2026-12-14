@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { triangulateSimpleCCW, type Vec2Tuple } from './triangulation';
 import { clampNum } from './validation';
 import type { BoxWallDecoration, BoxWallFaceId } from './types';
 
@@ -6,8 +7,6 @@ export interface SculptedSolidPart {
   name: string;
   geometry: THREE.BufferGeometry;
 }
-
-type Vec2Tuple = [number, number];
 
 function signedArea2D(loop: Vec2Tuple[]): number {
   let area = 0;
@@ -38,83 +37,6 @@ function dedupeLoopTuples(pts: Vec2Tuple[], eps = 1e-4): Vec2Tuple[] {
     out.pop();
   }
   return out;
-}
-
-/**
- * Triangulates a strictly simple 2D CCW contour without holes, eliminating zero-area
- * collinear slivers so the resulting solid cap matches perimeter half-edges 1-to-1.
- */
-function triangulateSimpleCCW(loop: Vec2Tuple[]): Array<[number, number, number]> {
-  const v2 = loop.map(([x, y]) => new THREE.Vector2(x, y));
-  const raw = THREE.ShapeUtils.triangulateShape(v2, []);
-
-  const triArea2 = (ia: number, ib: number, ic: number): number => {
-    const a = loop[ia];
-    const b = loop[ib];
-    const c = loop[ic];
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  };
-
-  const dist2 = (ia: number, ib: number): number => {
-    const a = loop[ia];
-    const b = loop[ib];
-    return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
-  };
-
-  const tris: Array<[number, number, number]> = raw.map(([ia, ib, ic]) =>
-    triArea2(ia, ib, ic) >= 0 ? [ia, ib, ic] : [ia, ic, ib],
-  );
-
-  const EPS_AREA = 1e-7;
-  for (let pass = 0; pass < 6; pass++) {
-    let changed = false;
-    for (let i = tris.length - 1; i >= 0; i--) {
-      const [a, b, c] = tris[i];
-      if (Math.abs(triArea2(a, b, c)) >= EPS_AREA) continue;
-
-      const dAB = dist2(a, b);
-      const dBC = dist2(b, c);
-      const dCA = dist2(c, a);
-      let u = a;
-      let v = b;
-      let w = c;
-      if (dBC >= dAB && dBC >= dCA) {
-        u = b;
-        v = c;
-        w = a;
-      } else if (dCA >= dAB && dCA >= dBC) {
-        u = c;
-        v = a;
-        w = b;
-      }
-
-      tris.splice(i, 1);
-      changed = true;
-
-      if (dist2(u, w) < 1e-10 || dist2(v, w) < 1e-10) continue;
-
-      for (let j = 0; j < tris.length; j++) {
-        const [t0, t1, t2] = tris[j];
-        const edges: Array<[number, number, number]> = [
-          [t0, t1, t2],
-          [t1, t2, t0],
-          [t2, t0, t1],
-        ];
-        let splitDone = false;
-        for (const [e0, e1, opp] of edges) {
-          if ((e0 === u && e1 === v) || (e0 === v && e1 === u)) {
-            tris.splice(j, 1, [e0, w, opp], [w, e1, opp]);
-            splitDone = true;
-            break;
-          }
-        }
-        if (splitDone) break;
-      }
-    }
-    if (!changed) break;
-  }
-
-  return tris.filter(([ia, ib, ic]) => Math.abs(triArea2(ia, ib, ic)) >= EPS_AREA);
 }
 
 /**
