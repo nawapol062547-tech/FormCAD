@@ -1088,7 +1088,25 @@ export function buildElectricalEnclosureGroup(
     const centerStyle: 'plain' | 'astragal' | 'overlap_notch' =
       side === 'single' ? 'plain' : side === 'right' ? 'astragal' : 'overlap_notch';
 
-    const doorGeo = createThickDoorLeafGeometry(leafW, H, doorT, t, edgeFillet, centerStyle);
+    const doorGeo = createThickDoorLeafGeometry(
+      leafW,
+      H,
+      doorT,
+      t,
+      edgeFillet,
+      centerStyle,
+      (w, h, depth, panT, fillet) =>
+        createMonolithicFiveSidedCabinetGeometry(
+          w,
+          h,
+          0,
+          depth,
+          panT,
+          { front: [], left: [], right: [], top: [], bottom: [] },
+          fillet,
+          false,
+        ),
+    );
     const localCenterX = isRight ? -leafW / 2 + pinInsetX : leafW / 2 - pinInsetX;
     doorGeo.translate(localCenterX, 0, -pinOffsetZ);
 
