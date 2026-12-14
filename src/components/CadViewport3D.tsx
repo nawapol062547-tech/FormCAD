@@ -270,7 +270,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     mq.addEventListener('change', onBreakpoint);
     return () => mq.removeEventListener('change', onBreakpoint);
   }, []);
-  const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset>('iso');
+  const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset | null>('iso');
   const [webglError, setWebglError] = useState(false);
 
   const cameraPresets: Array<{ id: CameraPreset; label: string; testId: string }> = [
@@ -571,11 +571,13 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
 
     const onControlsStart = () => {
       camTransitionActive = false;
+      setActiveCameraPreset(null);
     };
     const onControlsChange = () => {
       if (!camTransitionActive) {
         const showFloor = camera.position.y >= 0.05;
         floorMesh.visible = showFloor;
+        gridHelper.visible = showFloor;
         contactShadowMesh.visible = showFloor;
       }
       requestRender();
@@ -636,6 +638,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         isDark ? 0x171b24 : 0xe6e8ed,
       );
       gridHelper.position.y = 0.001;
+      gridHelper.visible = floorMesh.visible;
       scene.add(gridHelper);
 
       if (shouldRebuildGuides) {
@@ -685,8 +688,10 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
 
       camTargetLook.set(0, Math.max(0.25, centerY - maxDim * 0.06), 0);
 
-      floorMesh.visible = preset !== 'bottom';
-      contactShadowMesh.visible = preset !== 'bottom';
+      const showFloor = preset !== 'bottom';
+      floorMesh.visible = showFloor;
+      gridHelper.visible = showFloor;
+      contactShadowMesh.visible = showFloor;
 
       switch (preset) {
         case 'front':
@@ -927,7 +932,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       data-display-mode={displayMode}
       data-material={materialId}
       data-theme={theme}
-      data-camera-preset={activeCameraPreset}
+      data-camera-preset={activeCameraPreset ?? 'custom'}
       data-show-dimensions={showDimensions ? 'true' : 'false'}
       data-door-angle={Math.round(doorAngleDeg)}
       data-double-door={isDoubleDoor ? 'true' : 'false'}

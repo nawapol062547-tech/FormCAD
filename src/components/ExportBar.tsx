@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { formatMass, formatThb } from '../cad/validation';
 import type { CabinetCostEstimate, ExportReceipt } from '../cad/types';
-import type { Translations } from '../i18n/translations';
+import type { Language, Translations } from '../i18n/translations';
 
 interface ExportBarProps {
+  lang: Language;
   t: Translations;
   massKg: number;
   volumeCm3: number;
@@ -13,6 +14,7 @@ interface ExportBarProps {
   cabinetCostEstimate?: CabinetCostEstimate | null;
   hasErrors?: boolean;
   isExporting: boolean;
+  exportError?: string | null;
   lastReceipt: ExportReceipt | null;
   showStlOption?: boolean;
   onExportStep: () => void;
@@ -26,6 +28,7 @@ function formatBytes(bytes: number): string {
 }
 
 export const ExportBar: React.FC<ExportBarProps> = ({
+  lang,
   t,
   massKg,
   volumeCm3,
@@ -34,12 +37,27 @@ export const ExportBar: React.FC<ExportBarProps> = ({
   cabinetCostEstimate = null,
   hasErrors = false,
   isExporting,
+  exportError = null,
   lastReceipt,
   showStlOption = false,
   onExportStep,
   onExportStl,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
+
+  const localizedReceiptNote = lastReceipt
+    ? lastReceipt.format === 'step'
+      ? t.receiptStepNote
+      : lastReceipt.format === 'stl'
+        ? t.receiptStlNote
+        : lastReceipt.note
+    : undefined;
+
+  const localizedReceiptTime = lastReceipt
+    ? typeof lastReceipt.exportedAtMs === 'number'
+      ? new Date(lastReceipt.exportedAtMs).toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US')
+      : lastReceipt.timestamp
+    : '';
 
   return (
     <div
@@ -195,6 +213,20 @@ export const ExportBar: React.FC<ExportBarProps> = ({
         </button>
       )}
 
+      {/* Export Error Banner */}
+      {exportError && (
+        <div
+          role="alert"
+          data-testid="export-error"
+          className="flex items-start gap-1.5 rounded-md border border-red-500/25 bg-red-500/[0.08] px-2.5 py-1.5 text-[11.5px] leading-snug text-red-700 dark:text-red-300"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-500" />
+          <span className="min-w-0 break-words">
+            <strong className="font-medium">{t.exportErrorPrefix}</strong> {exportError}
+          </span>
+        </div>
+      )}
+
       {/* Compact Export Confirmation Receipt */}
       {lastReceipt && (
         <div
@@ -210,11 +242,11 @@ export const ExportBar: React.FC<ExportBarProps> = ({
                 <span className="font-mono-num">{lastReceipt.filename}</span>
               </p>
               <p className="text-[10.5px] opacity-80 font-mono-num">
-                {formatBytes(lastReceipt.byteLength)} · {lastReceipt.triangleCount.toLocaleString()} triangles · {lastReceipt.timestamp}
+                {formatBytes(lastReceipt.byteLength)} · {lastReceipt.triangleCount.toLocaleString()} triangles · {localizedReceiptTime}
               </p>
-              {lastReceipt.note && (
+              {localizedReceiptNote && (
                 <p className="text-[10.5px] leading-snug opacity-80">
-                  {lastReceipt.note}
+                  {localizedReceiptNote}
                 </p>
               )}
             </div>

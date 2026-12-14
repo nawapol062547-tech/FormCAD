@@ -178,6 +178,7 @@ export interface Translations {
   downloadStepShort: string;
   downloadStlPrimary: string;
   exportSuccessPrefix: string;
+  exportErrorPrefix: string;
   receiptStepNote: string;
   receiptStlNote: string;
 
@@ -395,6 +396,7 @@ const TH: Translations = {
   downloadStepShort: 'ดาวน์โหลด .STEP',
   downloadStlPrimary: 'ดาวน์โหลด .STL',
   exportSuccessPrefix: 'ส่งออกสำเร็จ:',
+  exportErrorPrefix: 'ส่งออกไฟล์ไม่สำเร็จ:',
   receiptStepNote:
     'ไฟล์ STEP AP214 Solid B-Rep หน่วย mm เปิดได้ทันทีใน SolidWorks, Fusion 360, Inventor และ FreeCAD',
   receiptStlNote:
@@ -612,6 +614,7 @@ const EN: Translations = {
   downloadStepShort: 'Download .STEP',
   downloadStlPrimary: 'Download .STL',
   exportSuccessPrefix: 'Exported:',
+  exportErrorPrefix: 'Export failed:',
   receiptStepNote:
     'ISO 10303-21 STEP AP214 Solid B-Rep in mm — opens directly in SolidWorks, Fusion 360, Inventor, and FreeCAD.',
   receiptStlNote:

@@ -317,6 +317,7 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ExportReceipt | null>(null);
 
   const t = TRANSLATIONS[lang];
@@ -342,6 +343,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  useEffect(() => {
+    setLastReceipt(null);
+    setExportError(null);
+  }, [modelType, boxParams, enclosureParams, boxMaterialId, enclosureMaterialId]);
 
   useEffect(() => {
     try {
@@ -436,6 +442,7 @@ export default function App() {
     }
     setFocusCameraRequest((prev) => ({ preset: 'iso', seq: (prev?.seq ?? 0) + 1 }));
     setLastReceipt(null);
+    setExportError(null);
   };
 
   const handleFocusFaceCamera = (preset: CameraPreset) => {
@@ -444,6 +451,7 @@ export default function App() {
 
   const handleExportStep = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       const cadGroup =
@@ -475,14 +483,19 @@ export default function App() {
       const blob = new Blob([stepContent], { type: 'application/step;charset=utf-8' });
       triggerBrowserDownload(blob, filename);
 
+      const exportedAtMs = Date.now();
       setLastReceipt({
         format: 'step',
         filename,
         byteLength: blob.size,
         triangleCount,
-        timestamp: new Date().toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US'),
+        timestamp: new Date(exportedAtMs).toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US'),
+        exportedAtMs,
         note: t.receiptStepNote,
       });
+    } catch (err) {
+      setLastReceipt(null);
+      setExportError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsExporting(false);
     }
@@ -490,6 +503,7 @@ export default function App() {
 
   const handleExportStl = async () => {
     setIsExporting(true);
+    setExportError(null);
     try {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       const cadGroup = buildOrganizerBoxGroup(boxParams, boxMaterialId, {
@@ -506,14 +520,19 @@ export default function App() {
       });
       triggerBrowserDownload(blob, filename);
 
+      const exportedAtMs = Date.now();
       setLastReceipt({
         format: 'stl',
         filename,
         byteLength: blob.size,
         triangleCount: meshData.triangleCount,
-        timestamp: new Date().toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US'),
+        timestamp: new Date(exportedAtMs).toLocaleTimeString(lang === 'th' ? 'th-TH' : 'en-US'),
+        exportedAtMs,
         note: t.receiptStlNote,
       });
+    } catch (err) {
+      setLastReceipt(null);
+      setExportError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsExporting(false);
     }
@@ -730,11 +749,20 @@ export default function App() {
                     <span>{t.dfmTitle(activeIssues.length)}</span>
                   </div>
                   <ul className="space-y-1 pl-5 list-disc leading-snug opacity-90">
-                    {activeIssues.map((issue) => (
-                      <li key={issue.code}>
-                        {t.issueMessage(issue.code, issue.message)}
-                      </li>
-                    ))}
+                    {activeIssues.map((issue, idx) => {
+                      const baseText = t.issueMessage(issue.code, issue.message);
+                      const text =
+                        lang === 'en' && issue.face
+                          ? `${t.faceFullName[issue.face]}: ${baseText}`
+                          : baseText;
+                      return (
+                        <li
+                          key={issue.face ? `${issue.code}:${issue.face}` : `${issue.code}:${idx}`}
+                        >
+                          {text}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ) : (
@@ -824,6 +852,7 @@ export default function App() {
 
           {/* Pinned Export Bar: STEP + STL for Box, STEP + Cost Estimate for Cabinet */}
           <ExportBar
+            lang={lang}
             t={t}
             massKg={
               modelType === 'organizer_box'
@@ -846,6 +875,7 @@ export default function App() {
             }
             hasErrors={hasErrors}
             isExporting={isExporting}
+            exportError={exportError}
             lastReceipt={lastReceipt}
             showStlOption={modelType === 'organizer_box'}
             onExportStep={handleExportStep}

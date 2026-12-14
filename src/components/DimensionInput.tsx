@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface DimensionInputProps {
   id: string;
@@ -21,9 +21,12 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
   unit = 'mm',
   onChange,
 }) => {
+  const isLocked = max <= min;
+  const safeMax = isLocked ? min : max;
   const safeValue = Number.isFinite(value) ? value : min;
   const [draft, setDraft] = useState<string>(String(safeValue));
   const [isFocused, setIsFocused] = useState(false);
+  const skipNextBlurCommitRef = useRef(false);
 
   useEffect(() => {
     if (!isFocused) {
@@ -42,7 +45,7 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
       setDraft(String(safeValue));
       return;
     }
-    const clamped = Math.min(max, Math.max(min, parsed));
+    const clamped = Math.min(safeMax, Math.max(min, parsed));
     setDraft(String(clamped));
     if (clamped !== safeValue) {
       onChange(clamped);
@@ -56,26 +59,33 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
     if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return;
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) return;
-    if (parsed >= min && parsed <= max) {
+    if (parsed >= min && parsed <= safeMax) {
       onChange(parsed);
     }
   };
 
   const handleFocus = () => {
+    skipNextBlurCommitRef.current = false;
     setIsFocused(true);
     setDraft(String(safeValue));
   };
 
   const handleBlur = () => {
     setIsFocused(false);
+    if (skipNextBlurCommitRef.current) {
+      skipNextBlurCommitRef.current = false;
+      return;
+    }
     commitDraft(draft);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      skipNextBlurCommitRef.current = true;
       commitDraft(draft);
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
+      skipNextBlurCommitRef.current = true;
       setDraft(String(safeValue));
       e.currentTarget.blur();
     }
@@ -94,15 +104,16 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
           <input
             id={id}
             type="number"
+            disabled={isLocked}
             value={isFocused ? draft : String(safeValue)}
             min={min}
-            max={max}
+            max={safeMax}
             step={step}
             onFocus={handleFocus}
             onChange={handleNumberChange}
             onBlur={handleBlur}
             onKeyDown={handleKeyDown}
-            className="w-[74px] rounded-md bg-[#F4F5F7] dark:bg-[#191D26] border border-transparent hover:border-black/10 dark:hover:border-white/15 focus:bg-white dark:focus:bg-[#11141B] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-2 py-1 text-right text-[13.5px] font-mono-num font-medium text-[#14171F] dark:text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 transition-colors"
+            className="w-[74px] rounded-md bg-[#F4F5F7] dark:bg-[#191D26] border border-transparent hover:border-black/10 dark:hover:border-white/15 focus:bg-white dark:focus:bg-[#11141B] focus:border-[#2563EB] dark:focus:border-[#60A5FA] px-2 py-1 text-right text-[13.5px] font-mono-num font-medium text-[#14171F] dark:text-[#F3F4F6] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 transition-colors"
           />
           {unit && (
             <span className="text-xs font-mono-num text-[#8A92A3] dark:text-[#6E7789] w-7 text-left">
@@ -114,16 +125,18 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
       <input
         type="range"
         aria-label={`${label} slider`}
+        disabled={isLocked}
         min={min}
-        max={max}
+        max={isLocked ? min + (step > 0 ? step : 1) : safeMax}
         step={step}
-        value={Math.min(max, Math.max(min, safeValue))}
+        value={isLocked ? min : Math.min(safeMax, Math.max(min, safeValue))}
         onChange={(e) => {
+          if (isLocked) return;
           const next = Number(e.target.value);
           setDraft(String(next));
           onChange(next);
         }}
-        className="cad-slider w-full cursor-pointer"
+        className={`cad-slider w-full ${isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
       />
     </div>
   );
