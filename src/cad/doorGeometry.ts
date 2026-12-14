@@ -205,8 +205,15 @@ export function createThickDoorLeafGeometry(
   H: number,
   doorT: number,
   wallT: number,
-  edgeFillet = 0,
-  centerStyle: 'plain' | 'astragal' | 'overlap_notch' = 'plain',
+  edgeFillet: number,
+  centerStyle: 'plain' | 'astragal' | 'overlap_notch',
+  buildPlainPan: (
+    w: number,
+    h: number,
+    depth: number,
+    t: number,
+    fillet: number,
+  ) => THREE.BufferGeometry,
 ): THREE.BufferGeometry {
   const panWall = clampNum(wallT, 1.2, Math.min(doorT * 0.35, leafW * 0.15));
   const xL = -leafW / 2;
@@ -241,24 +248,8 @@ export function createThickDoorLeafGeometry(
   }
 
   if (centerStyle === 'plain') {
-    const emptyHoles: Record<CabinetFaceId, THREE.Vector2[][]> = {
-      front: [],
-      left: [],
-      right: [],
-      top: [],
-      bottom: [],
-    };
     const doorFillet = clampNum(edgeFillet, 0, Math.min(8, doorT * 0.32));
-    const pan = createMonolithicFiveSidedCabinetGeometry(
-      leafW,
-      H,
-      0,
-      doorT,
-      panWall,
-      emptyHoles,
-      doorFillet,
-      false,
-    );
+    const pan = buildPlainPan(leafW, H, doorT, panWall, doorFillet);
     pan.rotateY(Math.PI);
     pan.translate(0, 0, doorT);
     return pan;
