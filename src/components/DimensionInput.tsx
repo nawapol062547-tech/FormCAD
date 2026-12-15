@@ -27,6 +27,7 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
   const [draft, setDraft] = useState<string>(String(safeValue));
   const [isFocused, setIsFocused] = useState(false);
   const skipNextBlurCommitRef = useRef(false);
+  const valueOnFocusRef = useRef<number>(safeValue);
 
   useEffect(() => {
     if (!isFocused) {
@@ -66,6 +67,7 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
 
   const handleFocus = () => {
     skipNextBlurCommitRef.current = false;
+    valueOnFocusRef.current = safeValue;
     setIsFocused(true);
     setDraft(String(safeValue));
   };
@@ -86,7 +88,11 @@ export const DimensionInput: React.FC<DimensionInputProps> = ({
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
       skipNextBlurCommitRef.current = true;
-      setDraft(String(safeValue));
+      const originalValue = valueOnFocusRef.current;
+      setDraft(String(originalValue));
+      if (originalValue !== safeValue) {
+        onChange(originalValue);
+      }
       e.currentTarget.blur();
     }
   };
