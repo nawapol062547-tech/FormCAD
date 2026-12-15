@@ -1009,7 +1009,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         </button>
 
         {!dockCollapsed && (
-          <div className="flex flex-wrap xl:flex-nowrap items-center justify-center gap-x-2 gap-y-1.5 rounded-xl border border-black/[0.07] dark:border-white/[0.08] bg-white/84 dark:bg-[#11141B]/84 backdrop-blur-md px-2.5 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
+          <div className="max-w-full flex flex-wrap 2xl:flex-nowrap items-center justify-center gap-x-2 gap-y-1.5 rounded-xl border border-black/[0.07] dark:border-white/[0.08] bg-white/84 dark:bg-[#11141B]/84 backdrop-blur-md px-2.5 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
             {/* Camera Presets */}
             <div className="flex items-center gap-0.5" role="group" aria-label="Camera views">
               {cameraPresets.map((preset) => {
@@ -1041,7 +1041,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
               </button>
             </div>
 
-            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden xl:block" aria-hidden="true" />
+            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden 2xl:block" aria-hidden="true" />
 
             {/* Display Modes */}
             <div className="flex items-center gap-0.5" role="group" aria-label="Display mode">
@@ -1064,7 +1064,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
               })}
             </div>
 
-            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden xl:block" aria-hidden="true" />
+            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden 2xl:block" aria-hidden="true" />
 
             {/* Minimalist Circular Material Finish Swatches */}
             <div className="flex items-center gap-1.5 px-0.5" role="group" aria-label="Materials">
@@ -1098,7 +1098,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
               })}
             </div>
 
-            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden xl:block" aria-hidden="true" />
+            <div className="h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] hidden 2xl:block" aria-hidden="true" />
 
             {/* Dimension Guide Toggle + Enclosure-Specific Viewport Controls */}
             <div className="flex items-center gap-1">
