@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, Check, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronUp, Download, FileText } from 'lucide-react';
 import { formatMass, formatThb } from '../cad/validation';
 import type { CabinetCostEstimate, ExportReceipt } from '../cad/types';
 import type { Language, Translations } from '../i18n/translations';
@@ -17,8 +17,10 @@ interface ExportBarProps {
   exportError?: string | null;
   lastReceipt: ExportReceipt | null;
   showStlOption?: boolean;
+  showDrawingOption?: boolean;
   onExportStep: () => void;
   onExportStl?: () => void;
+  onOpenDrawing?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -40,8 +42,10 @@ export const ExportBar: React.FC<ExportBarProps> = ({
   exportError = null,
   lastReceipt,
   showStlOption = false,
+  showDrawingOption = false,
   onExportStep,
   onExportStl,
+  onOpenDrawing,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
 
@@ -198,6 +202,29 @@ export const ExportBar: React.FC<ExportBarProps> = ({
           >
             <Download className="w-3.5 h-3.5" />
             <span>{t.downloadStlPrimary}</span>
+          </button>
+        </div>
+      ) : showDrawingOption && onOpenDrawing ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-testid="export-step-btn"
+            disabled={isExporting}
+            onClick={onExportStep}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-2.5 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] disabled:opacity-50 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{t.downloadStepShort}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-drawing-btn"
+            disabled={isExporting}
+            onClick={onOpenDrawing}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] disabled:opacity-50 transition-colors whitespace-nowrap"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>{t.openDrawingPrimary}</span>
           </button>
         </div>
       ) : (

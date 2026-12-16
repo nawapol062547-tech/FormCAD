@@ -48,12 +48,18 @@ import type {
   ThemeMode,
 } from './cad/types';
 import { TRANSLATIONS, type Language } from './i18n/translations';
+import {
+  createDefaultDrawingMeta,
+  type DrawingTitleBlockMeta,
+} from './cad/enclosureDrawing';
 import { CadViewport3D } from './components/CadViewport3D';
 import { BoxInspector } from './components/BoxInspector';
+import { DrawingPreviewModal } from './components/DrawingPreviewModal';
 import { EnclosureInspector } from './components/EnclosureInspector';
 import { ExportBar } from './components/ExportBar';
 
 const STORAGE_KEY = 'formcad_studio_state_v5';
+const DRAWING_META_STORAGE_KEY = 'formcad_drawing_meta_v1';
 
 interface StoredState {
   lang: Language;
@@ -291,6 +297,26 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function loadInitialDrawingMeta(materialId: MaterialFinishId): DrawingTitleBlockMeta {
+  const defaults = createDefaultDrawingMeta(materialId);
+  try {
+    const raw = window.localStorage.getItem(DRAWING_META_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<DrawingTitleBlockMeta>;
+    return {
+      ...defaults,
+      ...parsed,
+      sheetSize: parsed.sheetSize === 'A3' ? 'A3' : 'A4',
+      quantity:
+        typeof parsed.quantity === 'number' && Number.isFinite(parsed.quantity)
+          ? Math.max(1, Math.round(parsed.quantity))
+          : defaults.quantity,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
 
@@ -319,6 +345,10 @@ export default function App() {
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ExportReceipt | null>(null);
+  const [isDrawingOpen, setIsDrawingOpen] = useState(false);
+  const [drawingMeta, setDrawingMeta] = useState<DrawingTitleBlockMeta>(() =>
+    loadInitialDrawingMeta(initial.enclosureMaterialId),
+  );
 
   const t = TRANSLATIONS[lang];
 
@@ -375,6 +405,14 @@ export default function App() {
     boxParams,
     enclosureParams,
   ]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DRAWING_META_STORAGE_KEY, JSON.stringify(drawingMeta));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [drawingMeta]);
 
   const boxLayout = useMemo(
     () => computeBoxLayout(boxParams, boxMaterialId),
@@ -878,11 +916,28 @@ export default function App() {
             exportError={exportError}
             lastReceipt={lastReceipt}
             showStlOption={modelType === 'organizer_box'}
+            showDrawingOption={modelType === 'electrical_enclosure'}
             onExportStep={handleExportStep}
             onExportStl={handleExportStl}
+            onOpenDrawing={() => setIsDrawingOpen(true)}
           />
         </aside>
       </main>
+
+      {modelType === 'electrical_enclosure' && (
+        <DrawingPreviewModal
+          isOpen={isDrawingOpen}
+          onClose={() => setIsDrawingOpen(false)}
+          lang={lang}
+          t={t}
+          params={enclosureParams}
+          layout={enclosureLayout}
+          materialId={enclosureMaterialId}
+          exportBaseName={exportBaseName}
+          meta={drawingMeta}
+          onMetaChange={setDrawingMeta}
+        />
+      )}
     </div>
   );
 }

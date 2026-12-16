@@ -177,6 +177,17 @@ export interface Translations {
   downloadStepPrimary: string;
   downloadStepShort: string;
   downloadStlPrimary: string;
+  openDrawingPrimary: string;
+  drawingModalTitle: string;
+  drawingFeaturesUnit: string;
+  drawingSheetLabel: (sheet: number, total: number) => string;
+  drawingTitleBlockBtn: string;
+  drawingTitleBlockHeading: string;
+  drawingTitleBlockDesc: string;
+  drawingPrintPdfBtn: string;
+  drawingCloseAria: string;
+  drawingUploadLogoBtn: string;
+  drawingResetLogoBtn: string;
   exportSuccessPrefix: string;
   exportErrorPrefix: string;
   receiptStepNote: string;
@@ -395,6 +406,17 @@ const TH: Translations = {
   downloadStepPrimary: 'ดาวน์โหลดไฟล์ .STEP (ISO AP214 · 1:1 mm)',
   downloadStepShort: 'ดาวน์โหลด .STEP',
   downloadStlPrimary: 'ดาวน์โหลด .STL',
+  openDrawingPrimary: 'ออกแบบ Drawing 2D',
+  drawingModalTitle: 'แบบวิศวกรรมตู้ไฟ 2D (Engineering Drawing)',
+  drawingFeaturesUnit: 'รูเจาะ',
+  drawingSheetLabel: (sheet, total) => `แผ่นที่ ${sheet}/${total}`,
+  drawingTitleBlockBtn: 'แก้ไขตารางข้อมูล',
+  drawingTitleBlockHeading: 'ข้อมูลตาราง Title Block',
+  drawingTitleBlockDesc: 'แก้ไขชื่อแบบ ผู้เขียน หรืออัปโหลดโลโก้บริษัท ระบบจะอัปเดตลงบนแบบทันที',
+  drawingPrintPdfBtn: 'พิมพ์ / PDF',
+  drawingCloseAria: 'ปิดหน้าต่าง Drawing',
+  drawingUploadLogoBtn: 'อัปโหลดโลโก้',
+  drawingResetLogoBtn: 'รีเซ็ต',
   exportSuccessPrefix: 'ส่งออกสำเร็จ:',
   exportErrorPrefix: 'ส่งออกไฟล์ไม่สำเร็จ:',
   receiptStepNote:
@@ -613,6 +635,17 @@ const EN: Translations = {
   downloadStepPrimary: 'Download .STEP (ISO AP214 · 1:1 mm)',
   downloadStepShort: 'Download .STEP',
   downloadStlPrimary: 'Download .STL',
+  openDrawingPrimary: '2D Drawing',
+  drawingModalTitle: 'Electrical Enclosure 2D Engineering Drawing',
+  drawingFeaturesUnit: 'holes',
+  drawingSheetLabel: (sheet, total) => `Sheet ${sheet}/${total}`,
+  drawingTitleBlockBtn: 'Title Block',
+  drawingTitleBlockHeading: 'Title Block Metadata',
+  drawingTitleBlockDesc: 'Edit drawing metadata or upload a company logo — updates live on every sheet.',
+  drawingPrintPdfBtn: 'Print / PDF',
+  drawingCloseAria: 'Close drawing preview',
+  drawingUploadLogoBtn: 'Upload Logo',
+  drawingResetLogoBtn: 'Reset',
   exportSuccessPrefix: 'Exported:',
   exportErrorPrefix: 'Export failed:',
   receiptStepNote:
