@@ -35,6 +35,7 @@ import {
   extractSolidBodies,
   extractTriangleMeshData,
 } from './geometryBuilder';
+import { generateEnclosureDrawing } from './enclosureDrawing';
 import { generateBinarySTL, generateStepAP214 } from './exporters';
 import type {
   EnclosureParams,
@@ -1890,4 +1891,106 @@ test('buildElectricalEnclosureGroup keeps isCadSolid=true on rear door even when
   assert.equal(exportedBodies.length, 1, 'Only cabinet body should be exported when includeRearCoverInExport=false');
   disposeObject3D(group);
 });
+
+test('generateEnclosureDrawing renders reference Title Block, overall dimensions, thickness, and every hole coordinate', () => {
+  const doc = generateEnclosureDrawing(DEFAULT_ENCLOSURE_PARAMS, 'a5052', {
+    drawingNumber: 'Draw1',
+    machineName: 'PLC Control Box',
+    division: 'Automation',
+    drawnBy: 'N.Tech',
+    checkedBy: 'Eng.Lead',
+    approvedBy: 'Mgr',
+    date: '2026-12-16',
+    quantity: 2,
+    sheetSize: 'A4',
+  });
+
+  assert.ok(doc.sheets.length >= 2, 'Enclosure with cutouts should produce overview + hole detail sheets');
+  assert.ok(doc.holes.length > 0, 'Expected extracted cutout/hole entries');
+  assert.ok(doc.approxWeightGrams > 0, 'Expected positive approximate weight in grams');
+
+  const sheet1 = doc.sheets[0].svg;
+  // Verify exact reference Title Block fields & tolerances
+  for (const required of [
+    'Material:',
+    'A5052',
+    'Hardness:',
+    'Machine name:',
+    'PLC Control Box',
+    'Drawn by:',
+    'Date:',
+    'Finish:',
+    'Approx Weight:',
+    'Division:',
+    'Checked by:',
+    'Tolerances',
+    '1-5',
+    '± 0.05',
+    '5-30',
+    '± 0.1',
+    '30-150',
+    '± 0.3',
+    '150-300',
+    '± 0.5',
+    '300-500',
+    '± 0.6',
+    'Unless Otherwise Stated',
+    'Sheet Size:',
+    'A4',
+    'Drawing Scale:',
+    'third-angle-symbol',
+    'Sheet:',
+    'Approved by:',
+    'Drawing Number:',
+    'Draw1',
+    "Q'ty:",
+    'Pcs.',
+  ]) {
+    assert.ok(sheet1.includes(required), `Sheet 1 SVG missing required Title Block element: ${required}`);
+  }
+
+  // Verify overall dimensions & sheet thickness appear on Sheet 1
+  const { width, height, depth, wallThickness } = DEFAULT_ENCLOSURE_PARAMS;
+  assert.ok(sheet1.includes(`${width} × ${height} × ${depth} mm`), 'Sheet 1 must show overall cabinet W×H×D');
+  assert.ok(sheet1.includes(`${wallThickness} mm`), 'Sheet 1 must show sheet wall thickness');
+
+  // Verify every hole's tag, size, and datum coordinates appear across the generated sheets
+  const allSvg = doc.sheets.map((s) => s.svg).join('\n');
+  for (const s of doc.sheets) {
+    assert.equal(
+      /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(s.svg),
+      false,
+      `Sheet ${s.sheetNumber} SVG must not contain unescaped XML ampersands`,
+    );
+  }
+  for (const h of doc.holes) {
+    assert.ok(allSvg.includes(h.tag), `Missing hole tag ${h.tag} in drawing SVG`);
+    assert.ok(allSvg.includes(h.sizeText), `Missing hole size ${h.sizeText} for ${h.tag}`);
+    assert.ok(h.xFromLeft >= 0 && h.yFromBottom >= 0, `Datum coords for ${h.tag} must be non-negative`);
+  }
+});
+
+test('generateEnclosureDrawing paginates multi-face wide cabinet and collapses zero-cutout cabinet to 1 sheet', () => {
+  const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600');
+  assert.ok(widePreset, 'wide_double_door_600 preset should exist');
+  const wideDoc = generateEnclosureDrawing(widePreset.params, 'sus304', { sheetSize: 'A3' });
+  assert.ok(wideDoc.sheets.length >= 3, '3-face wide cabinet should paginate into Overview + Face Details + Hole Table');
+  assert.ok(wideDoc.sheets[0].svg.includes('Double Door'), 'Wide cabinet sheet 1 should indicate Double Door');
+  assert.ok(wideDoc.sheets[0].svg.includes('A3'), 'Sheet size A3 should be rendered in Title Block');
+  wideDoc.sheets.forEach((s, idx) => {
+    assert.ok(
+      s.svg.includes(`${idx + 1} of ${wideDoc.sheets.length}`),
+      `Sheet ${idx + 1} must display "${idx + 1} of ${wideDoc.sheets.length}"`,
+    );
+  });
+
+  const blankDoc = generateEnclosureDrawing(
+    { ...DEFAULT_ENCLOSURE_PARAMS, equipment: [] },
+    'ss400',
+  );
+  assert.equal(blankDoc.sheets.length, 1, 'Zero-cutout cabinet should generate exactly 1 sheet');
+  assert.equal(blankDoc.holes.length, 0);
+  assert.ok(blankDoc.sheets[0].svg.includes('1 of 1'), 'Single sheet should show "1 of 1"');
+});
+
 
