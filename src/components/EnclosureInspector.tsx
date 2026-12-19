@@ -612,11 +612,17 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                           ? t.equipTypeAirFilter
                           : t.equipTypeFan
                         : item.type === 'switch'
-                          ? item.switchStyle === 'selector'
-                            ? t.switchStyleSelector
-                            : item.switchStyle === 'emergency'
-                              ? t.switchStyleEmergency
-                              : t.equipTypeSwitch
+                          ? (() => {
+                              const fallback = item.switchStyle ?? 'push';
+                              const styles = Array.from(
+                                { length: Math.max(1, Math.round(item.count)) },
+                                (_, i) => item.switchStyles?.[i] ?? fallback,
+                              );
+                              const allSame = styles.every((s) => s === styles[0]);
+                              if (allSame && styles[0] === 'selector') return t.switchStyleSelector;
+                              if (allSame && styles[0] === 'emergency') return t.switchStyleEmergency;
+                              return t.equipTypeSwitch;
+                            })()
                           : t.equipTypeCable;
 
                 const subtitle =

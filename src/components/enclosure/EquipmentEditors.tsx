@@ -15,6 +15,7 @@ import type {
   PlcFaceEquipment,
   RectCutoutFaceEquipment,
   SwitchFaceEquipment,
+  SwitchStyle,
 } from '../../cad/types';
 import type { Translations } from '../../i18n/translations';
 
@@ -436,13 +437,39 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
   t,
   onUpdate,
 }) => {
-  const activeSwitchStyle = item.switchStyle ?? 'push';
+  const count = Math.max(1, Math.round(item.count));
+  const fallbackStyle: SwitchStyle = item.switchStyle ?? 'push';
+  const resolvedStyles: SwitchStyle[] = Array.from(
+    { length: count },
+    (_, i) => item.switchStyles?.[i] ?? fallbackStyle,
+  );
+  const allSameStyle = resolvedStyles.every((s) => s === resolvedStyles[0]);
+  const uniformStyle: SwitchStyle | null = allSameStyle ? resolvedStyles[0] : null;
+
+  const setSingleSwitchStyle = (index: number, nextStyle: SwitchStyle) => {
+    const nextStyles = [...resolvedStyles];
+    nextStyles[index] = nextStyle;
+    const allMatch = nextStyles.every((s) => s === nextStyles[0]);
+    onUpdate(item.id, () => ({
+      ...item,
+      switchStyle: allMatch ? nextStyles[0] : fallbackStyle,
+      switchStyles: nextStyles,
+    }));
+  };
+
   return (
     <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
       <div>
-        <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
-          {t.switchStyleLabel}
-        </span>
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <span className="text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8]">
+            {t.switchStyleLabel}
+          </span>
+          {count > 1 && (
+            <span className="text-[11px] text-[#7A8496] dark:text-[#64748B]">
+              {t.switchStyleAllHint}
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-3 gap-1">
           {(
             [
@@ -451,7 +478,7 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
               { id: 'emergency', label: t.switchStyleEmergency },
             ] as const
           ).map((opt) => {
-            const active = activeSwitchStyle === opt.id;
+            const active = uniformStyle === opt.id;
             return (
               <button
                 key={opt.id}
@@ -461,6 +488,7 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
                   onUpdate(item.id, () => ({
                     ...item,
                     switchStyle: opt.id,
+                    switchStyles: Array.from({ length: count }, () => opt.id),
                   }))
                 }
                 className={`px-1.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors text-center leading-tight ${
@@ -487,14 +515,67 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
         step={1}
         unit={t.unitHole}
         onChange={(val) => {
-          const count = Math.max(1, Math.round(val));
+          const nextCount = Math.max(1, Math.round(val));
+          const nextStyles: SwitchStyle[] = Array.from(
+            { length: nextCount },
+            (_, i) => resolvedStyles[i] ?? fallbackStyle,
+          );
           onUpdate(item.id, () => ({
             ...item,
-            count,
-            columns: Math.min(Math.max(1, item.columns), count),
+            count: nextCount,
+            columns: Math.min(Math.max(1, item.columns), nextCount),
+            switchStyles: nextStyles,
           }));
         }}
       />
+
+      {count > 1 && (
+        <div data-testid="per-switch-style-list" className="space-y-1.5">
+          <span className="block text-[12px] font-medium text-[#4C5667] dark:text-[#94A3B8]">
+            {t.switchPerItemLabel}
+          </span>
+          <div className="space-y-1 rounded-lg border border-[#E4E9F0] dark:border-[#253247] bg-white/70 dark:bg-[#0F141D] p-1.5">
+            {resolvedStyles.map((curStyle, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-1.5"
+              >
+                <span className="w-7 text-[11px] font-mono-num font-semibold text-[#647184] dark:text-[#94A3B8] text-center shrink-0">
+                  #{idx + 1}
+                </span>
+                <div className="grid grid-cols-3 gap-1 flex-1">
+                  {(
+                    [
+                      { id: 'push', label: t.switchStylePushShort },
+                      { id: 'selector', label: t.switchStyleSelectorShort },
+                      { id: 'emergency', label: t.switchStyleEmergencyShort },
+                    ] as const
+                  ).map((opt) => {
+                    const active = curStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`switch-item-${idx}-style-${opt.id}`}
+                        onClick={() => setSingleSwitchStyle(idx, opt.id)}
+                        className={`px-1.5 py-1 text-[11px] font-medium rounded border transition-colors text-center whitespace-nowrap ${
+                          active
+                            ? opt.id === 'emergency'
+                              ? 'border-red-500 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/50 dark:text-red-300'
+                              : 'border-[#1D5CE5] bg-[#EEF4FF] text-[#1D5CE5] dark:border-[#3B82F6] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                            : 'border-[#DCE2EB] dark:border-[#2B374B] bg-white dark:bg-[#151B26] text-[#4B5563] dark:text-[#CBD5E1] hover:border-[#B6C2D2] dark:hover:border-[#475569]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
     <div>
       <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">

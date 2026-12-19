@@ -812,187 +812,15 @@ export function buildElectricalEnclosureGroup(
     analyticBrep: bodyBrep,
   });
 
-  // --- 2. REALISTIC MISUMI / TAKIGEN B-1057-1 / B-1075 CORNER LIFT-OFF CABINET HINGES ---
-  // Coaxially aligned on the exact non-interference outer-corner pin axis (pivotX, hy, hingePivotZ)
-  // centered in the 2 mm door-to-body reveal gap, just outside |x| = W/2:
-  //   - Stationary cabinet bracket bolts flush to cabinet outer sidewall (z >= rearBodyZ + 1.5)
-  //   - Upper & lower stationary clevis knuckles sit at dy = ±13.5 mm
-  //   - Rotating door center knuckle sits strictly in the middle band (dy = 0) and mounts flush
-  //     on the door outer side return (local z <= -doorGap/2 - 0.8)
-  // Mathematically guarantees ZERO clipping/overlap between cabinet body, sealing lip, door pan,
-  // stationary hinge, and rotating hinge leaf across 0°..115° and ALL door thicknesses (4..40 mm).
-  const hingeYs = H >= 340 ? [H * 0.18, H * 0.5, H * 0.82] : [H * 0.24, H * 0.76];
-  const knuckleR = clampNum(doorT * 0.16, 2.2, 3.3);
-  const pinOutX = knuckleR + 0.5;
+  // --- 2. REAR DOOR PIVOT AXIS (CLEAN DOOR-ONLY SWING WITHOUT HINGE HARDWARE MESHES) ---
+  // Pivot axis sits along the outer corner seam in the 2 mm door-to-body reveal gap
+  // so single and double rear doors open/close smoothly (0°..115°) with zero cabinet clipping.
+  const pinOutX = 0.5;
   const pinOffsetZ = doorT + doorGap / 2;
   const hingePivotZ = -D / 2 + pinOffsetZ; // = rearBodyZ - doorGap / 2
-  const hingePlateH = 48;
-  const hingePlateT = 2.4;
-  const bodyPlateDepth = Math.min(20, Math.max(10, sideDepth * 0.22));
-  const doorPlateDepth = clampNum(doorT - t - 2.2, 3.2, 17.5);
-  const doorFlangeH = 38;
-  const bodyArmZLen = Math.max(3.0, doorGap / 2 + 2.5);
-  const doorArmZLen = Math.max(2.4, doorGap / 2 + 1.8);
-
-  // Lazily allocate MISUMI/TAKIGEN B-1057-1 hinge geometries & materials ONLY when showHardware is true
-  const hingeAssets = showHardware
-    ? (() => {
-        const brassWasherMat = new THREE.MeshStandardMaterial({
-          color: 0xc89e48,
-          roughness: 0.3,
-          metalness: 0.84,
-        });
-        const screwSocketMat = new THREE.MeshStandardMaterial({
-          color: 0x3b4350,
-          roughness: 0.4,
-          metalness: 0.72,
-        });
-        const baseSidePlateGeo = new THREE.BoxGeometry(hingePlateT, hingePlateH, bodyPlateDepth);
-        const clevisArmGeo = new THREE.BoxGeometry(
-          Math.max(2.6, pinOutX - hingePlateT * 0.25),
-          9.4,
-          bodyArmZLen,
-        );
-        const bodyKnuckleGeo = new THREE.CylinderGeometry(knuckleR, knuckleR, 10.4, 18);
-        const pinShaftGeo = new THREE.CylinderGeometry(knuckleR * 0.56, knuckleR * 0.56, 48, 16);
-        const pinCapGeo = new THREE.CylinderGeometry(knuckleR * 0.92, knuckleR * 0.92, 4.0, 16);
-        const circlipGeo = new THREE.CylinderGeometry(knuckleR * 0.88, knuckleR * 0.88, 1.5, 16);
-        const washerGeo = new THREE.CylinderGeometry(knuckleR + 0.3, knuckleR + 0.3, 1.2, 18);
-
-        const screwWasherGeo = new THREE.CylinderGeometry(3.5, 3.5, 0.8, 14);
-        screwWasherGeo.rotateZ(Math.PI / 2);
-        const screwHeadGeo = new THREE.CylinderGeometry(2.6, 2.6, 2.0, 14);
-        screwHeadGeo.rotateZ(Math.PI / 2);
-        const screwHexGeo = new THREE.CylinderGeometry(1.3, 1.3, 2.2, 6);
-        screwHexGeo.rotateZ(Math.PI / 2);
-
-        const doorKnuckleGeo = new THREE.CylinderGeometry(knuckleR + 0.05, knuckleR + 0.05, 13.4, 18);
-        const doorFlangeGeo = new THREE.BoxGeometry(hingePlateT, doorFlangeH, doorPlateDepth);
-        const doorArmGeo = new THREE.BoxGeometry(
-          Math.max(2.6, pinOutX - hingePlateT * 0.25),
-          13.0,
-          doorArmZLen,
-        );
-        const doorScrewHeadGeo = new THREE.CylinderGeometry(
-          Math.min(2.5, doorPlateDepth * 0.36),
-          Math.min(2.5, doorPlateDepth * 0.36),
-          1.8,
-          14,
-        );
-        doorScrewHeadGeo.rotateZ(Math.PI / 2);
-
-        return {
-          brassWasherMat,
-          screwSocketMat,
-          baseSidePlateGeo,
-          clevisArmGeo,
-          bodyKnuckleGeo,
-          pinShaftGeo,
-          pinCapGeo,
-          circlipGeo,
-          washerGeo,
-          screwWasherGeo,
-          screwHeadGeo,
-          screwHexGeo,
-          doorKnuckleGeo,
-          doorFlangeGeo,
-          doorArmGeo,
-          doorScrewHeadGeo,
-        };
-      })()
-    : null;
-
-  const addMisumiCabinetHinge = (side: 'left' | 'right', hy: number, idx: number) => {
-    if (!hingeAssets) return;
-    const sign = side === 'left' ? -1 : 1;
-    const pivotX = sign * (W / 2 + pinOutX);
-    const bodyPlateX = sign * (W / 2 + hingePlateT / 2 + 0.08);
-    const bodyPlateStartZ = rearBodyZ + 1.5;
-    const bodyPlateCenterZ = bodyPlateStartZ + bodyPlateDepth / 2;
-
-    const hGroup = new THREE.Group();
-    hGroup.name = `internal_hinge_${side}_body_${idx + 1}`;
-
-    // 1. Stamped SUS304 cabinet mounting plate seated flush on outer cabinet sidewall (z >= rearBodyZ + 1.5)
-    const basePlate = new THREE.Mesh(hingeAssets.baseSidePlateGeo, mats.hingeMetal);
-    basePlate.position.set(bodyPlateX, hy, bodyPlateCenterZ);
-    basePlate.userData.exportable = false;
-    hGroup.add(basePlate);
-
-    // 2. 2x M5 Stainless Socket-Head Mounting Screws + Washers on outer cabinet plate
-    const screwZ = bodyPlateStartZ + bodyPlateDepth * 0.56;
-    for (const dy of [-15.5, 15.5]) {
-      const sw = new THREE.Mesh(hingeAssets.screwWasherGeo, mats.fastener);
-      sw.position.set(bodyPlateX + sign * (hingePlateT / 2 + 0.4), hy + dy, screwZ);
-      sw.userData.exportable = false;
-      hGroup.add(sw);
-
-      const sh = new THREE.Mesh(hingeAssets.screwHeadGeo, mats.chrome);
-      sh.position.set(bodyPlateX + sign * (hingePlateT / 2 + 1.4), hy + dy, screwZ);
-      sh.userData.exportable = false;
-      hGroup.add(sh);
-
-      const hex = new THREE.Mesh(hingeAssets.screwHexGeo, hingeAssets.screwSocketMat);
-      hex.position.set(bodyPlateX + sign * (hingePlateT / 2 + 1.45), hy + dy, screwZ);
-      hex.userData.exportable = false;
-      hGroup.add(hex);
-    }
-
-    // 3. Dual Upper & Lower Clevis Arms + Rolled Barrel Knuckles coaxially on (pivotX, hingePivotZ)
-    const armCenterX = sign * (W / 2 + (hingePlateT + pinOutX) * 0.5);
-    const armCenterZ = (bodyPlateStartZ + hingePivotZ) / 2;
-    for (const dy of [-13.5, 13.5]) {
-      const arm = new THREE.Mesh(hingeAssets.clevisArmGeo, mats.hingeMetal);
-      arm.position.set(armCenterX, hy + dy, armCenterZ);
-      arm.userData.exportable = false;
-      hGroup.add(arm);
-
-      const knuckle = new THREE.Mesh(hingeAssets.bodyKnuckleGeo, mats.hingeMetal);
-      knuckle.position.set(pivotX, hy + dy, hingePivotZ);
-      knuckle.userData.exportable = false;
-      hGroup.add(knuckle);
-    }
-
-    // 4. 2x Brass Anti-Friction Thrust Washers separating stationary knuckles from door center knuckle
-    for (const dy of [-7.5, 7.5]) {
-      const thrust = new THREE.Mesh(hingeAssets.washerGeo, hingeAssets.brassWasherMat);
-      thrust.position.set(pivotX, hy + dy, hingePivotZ);
-      thrust.userData.exportable = false;
-      hGroup.add(thrust);
-    }
-
-    // 5. Coaxial SUS304 Lift-Off Pin + Top Cap + Bottom Circlip
-    const pin = new THREE.Mesh(hingeAssets.pinShaftGeo, mats.chrome);
-    pin.position.set(pivotX, hy, hingePivotZ);
-    pin.userData.exportable = false;
-    hGroup.add(pin);
-
-    const pinCap = new THREE.Mesh(hingeAssets.pinCapGeo, mats.chrome);
-    pinCap.position.set(pivotX, hy + 23.2, hingePivotZ);
-    pinCap.userData.exportable = false;
-    hGroup.add(pinCap);
-
-    const circlip = new THREE.Mesh(hingeAssets.circlipGeo, hingeAssets.screwSocketMat);
-    circlip.position.set(pivotX, hy - 21.5, hingePivotZ);
-    circlip.userData.exportable = false;
-    hGroup.add(circlip);
-
-    root.add(hGroup);
-  };
 
   const singleDoorWorldHingeSide: 'left' | 'right' =
     rearCfg.hingeSide === 'left' ? 'right' : 'left';
-
-  if (showHardware && hasRearDoor) {
-    hingeYs.forEach((hy, idx) => {
-      if (isDoubleDoor) {
-        addMisumiCabinetHinge('left', hy, idx);
-        addMisumiCabinetHinge('right', hy, idx);
-      } else {
-        addMisumiCabinetHinge(singleDoorWorldHingeSide, hy, idx);
-      }
-    });
-  }
 
   // Helper: Configurable Rear Door Handle / Latch Hardware (preview only, never exported)
   const addDoorHandleHardware = (
@@ -1286,52 +1114,8 @@ export function buildElectricalEnclosureGroup(
       analyticBrep: doorBrep,
     });
 
-    // Door-side preview hardware (TAKIGEN B-1057-1 outer-corner door hinge leaf, PU gasket, handle, door equipment)
-    if (showHardware && hingeAssets) {
-      const wallSideSign = isRight ? 1 : -1;
-      // Door outer hinge sidewall sits at local x = -wallSideSign * pinOutX; mount door plate flush outside it
-      const doorFlangeCenterX = -wallSideSign * (pinOutX - hingePlateT / 2 - 0.08);
-      const doorPlateEndZ = -(doorGap / 2 + 0.8);
-      const doorFlangeCenterZ = doorPlateEndZ - doorPlateDepth / 2;
-      const doorArmCenterX = -wallSideSign * ((pinOutX - hingePlateT * 0.5) * 0.5);
-      const doorArmCenterZ = doorPlateEndZ * 0.5;
-
-      hingeYs.forEach((hy, idx) => {
-        const dLeafGroup = new THREE.Group();
-        dLeafGroup.name = `internal_hinge_${side}_door_leaf_${idx + 1}`;
-
-        // Center barrel knuckle strictly coaxial with stationary pin at (0, hy, 0)
-        const centerKnuckle = new THREE.Mesh(hingeAssets.doorKnuckleGeo, mats.hingeMetal);
-        centerKnuckle.position.set(0, hy, 0);
-        centerKnuckle.userData.exportable = false;
-        dLeafGroup.add(centerKnuckle);
-
-        // Middle-band bridging arm strictly between dy = ±6.5 mm (never touches stationary ±13.5 mm arms!)
-        const arm = new THREE.Mesh(hingeAssets.doorArmGeo, mats.hingeMetal);
-        arm.position.set(doorArmCenterX, hy, doorArmCenterZ);
-        arm.userData.exportable = false;
-        dLeafGroup.add(arm);
-
-        // Door-side vertical mounting plate bolted flush to outer return skirt of door pan
-        const dFlange = new THREE.Mesh(hingeAssets.doorFlangeGeo, mats.hingeMetal);
-        dFlange.position.set(doorFlangeCenterX, hy, doorFlangeCenterZ);
-        dFlange.userData.exportable = false;
-        dLeafGroup.add(dFlange);
-
-        // 2x M5 Stainless Mounting Screws securing door hinge flange
-        for (const dy of [-12.5, 12.5]) {
-          const screw = new THREE.Mesh(hingeAssets.doorScrewHeadGeo, mats.chrome);
-          screw.position.set(
-            doorFlangeCenterX + wallSideSign * (hingePlateT / 2 + 0.9),
-            hy + dy,
-            doorFlangeCenterZ,
-          );
-          screw.userData.exportable = false;
-          dLeafGroup.add(screw);
-        }
-
-        pivot.add(dLeafGroup);
-      });
+    // Door-side preview hardware (PU foam gasket, handle/latch, door-mounted equipment — no hinge meshes)
+    if (showHardware) {
 
       // Continuous Black PU Foam Gasket seated inside the folded door pan, dead-center on the protruding cabinet lip!
       const gasketBandW = 11;
