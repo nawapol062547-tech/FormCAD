@@ -27,6 +27,7 @@ import {
   formatThb,
   rescaleBoxDecorations,
   rescaleEnclosureEquipment,
+  resolveRearDoorConfig,
 } from './validation';
 import {
   buildElectricalEnclosureGroup,
@@ -1998,5 +1999,419 @@ test('generateEnclosureDrawing paginates multi-face wide cabinet and collapses z
   assert.equal(blankDoc.holes.length, 0);
   assert.ok(blankDoc.sheets[0].svg.includes('1 of 1'), 'Single sheet should show "1 of 1"');
 });
+
+test('custom rear door modes (single/double/none), hinge side (left/right), and handle types build cleanly and affect cost/DFM', () => {
+  const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
+
+  // 1. Force single door on wide 600mm cabinet
+  const forcedSingle: EnclosureParams = {
+    ...widePreset.params,
+    rearDoorMode: 'single',
+  };
+  const singleCfg = resolveRearDoorConfig(forcedSingle);
+  assert.equal(singleCfg.hasDoor, true);
+  assert.equal(singleCfg.isDoubleDoor, false);
+  const singleLayout = computeEnclosureLayout(forcedSingle, 'sus304');
+  assert.equal(singleLayout.hasRearDoor, true);
+  assert.equal(singleLayout.isDoubleDoor, false);
+  const singleGroup = buildElectricalEnclosureGroup(forcedSingle, 'sus304', {
+    showPreviewHardware: true,
+  });
+  assert.equal(extractSolidBodies(singleGroup).length, 2, 'Forced single door on 600mm cabinet must yield 2 solid bodies');
+  assert.ok(singleGroup.getObjectByName('rear_door_left_pivot'), 'Default right-hinge single door mounts on rear_door_left_pivot');
+  assert.equal(singleGroup.getObjectByName('rear_door_right_pivot'), undefined);
+  disposeObject3D(singleGroup);
+
+  // 2. Force double door on narrow 340mm cabinet
+  const forcedDouble: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    rearDoorMode: 'double',
+  };
+  const doubleLayout = computeEnclosureLayout(forcedDouble, 'a5052');
+  assert.equal(doubleLayout.hasRearDoor, true);
+  assert.equal(doubleLayout.isDoubleDoor, true);
+  const doubleGroup = buildElectricalEnclosureGroup(forcedDouble, 'a5052', {
+    showPreviewHardware: true,
+  });
+  assert.equal(extractSolidBodies(doubleGroup).length, 3, 'Forced double door on 340mm cabinet must yield 3 solid bodies');
+  assert.ok(doubleGroup.getObjectByName('rear_door_left_pivot'));
+  assert.ok(doubleGroup.getObjectByName('rear_door_right_pivot'));
+  disposeObject3D(doubleGroup);
+
+  // 3. Open-back mode (rearDoorMode: 'none')
+  const rearSwitch = createDefaultEquipmentItem('switch', 'rear', 'sw_rear_disabled');
+  const openBack: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    rearDoorMode: 'none',
+    equipment: [...DEFAULT_ENCLOSURE_PARAMS.equipment, rearSwitch],
+  };
+  const openLayout = computeEnclosureLayout(openBack, 'a5052');
+  assert.equal(openLayout.hasRearDoor, false);
+  assert.equal(openLayout.isDoubleDoor, false);
+  assert.equal(openLayout.bodyDepth, openBack.depth, 'Open-back bodyDepth must equal full cabinet depth');
+  assert.ok(
+    openLayout.issues.some((i) => i.code === 'REAR_DOOR_DISABLED_CUTOUTS' && i.severity === 'warning'),
+    'Open-back cabinet with equipment on rear face must emit REAR_DOOR_DISABLED_CUTOUTS warning',
+  );
+  const openGroup = buildElectricalEnclosureGroup(openBack, 'a5052', { showPreviewHardware: true });
+  const openBodies = extractSolidBodies(openGroup);
+  assert.equal(openBodies.length, 1, 'Open-back cabinet must export only 1 solid body (enclosure_monolithic_body)');
+  assert.equal(openBodies[0].name, 'enclosure_monolithic_body');
+  assert.equal(openGroup.getObjectByName('rear_door_left_pivot'), undefined);
+  assert.equal(openGroup.getObjectByName('rear_door_right_pivot'), undefined);
+  disposeObject3D(openGroup);
+
+  // Cost of open-back cabinet must be strictly lower than single-door cabinet
+  const defaultLayout = computeEnclosureLayout(DEFAULT_ENCLOSURE_PARAMS, 'a5052');
+  const openNoRearParams: EnclosureParams = { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode: 'none' };
+  const openNoRearLayout = computeEnclosureLayout(openNoRearParams, 'a5052');
+  const costSingle = estimateCabinetCost(DEFAULT_ENCLOSURE_PARAMS, defaultLayout, 'a5052');
+  const costOpen = estimateCabinetCost(openNoRearParams, openNoRearLayout, 'a5052');
+  assert.ok(
+    costOpen.totalThb < costSingle.totalThb,
+    `Open-back cost (${costOpen.totalThb}) should be lower than single-door cost (${costSingle.totalThb})`,
+  );
+
+  // 4. Single-door hinge side toggle ('left' vs 'right')
+  const leftHingeGroup = buildElectricalEnclosureGroup(
+    { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode: 'single', rearDoorHingeSide: 'left' },
+    'a5052',
+    { showPreviewHardware: true },
+  );
+  assert.ok(
+    leftHingeGroup.getObjectByName('rear_door_right_pivot'),
+    'Viewer-facing left hinge must mount on world +X (rear_door_right_pivot)',
+  );
+  assert.equal(
+    leftHingeGroup.getObjectByName('rear_door_left_pivot'),
+    undefined,
+    'Viewer-facing left hinge must not create rear_door_left_pivot',
+  );
+  disposeObject3D(leftHingeGroup);
+
+  // 5. All 4 handle types build cleanly; 'none' omits handle preview meshes
+  const countPreviewMeshes = (handleType: EnclosureParams['rearDoorHandleType']) => {
+    const g = buildElectricalEnclosureGroup(
+      { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorHandleType: handleType },
+      'a5052',
+      { showPreviewHardware: true, includeAnalyticBrep: false },
+    );
+    let count = 0;
+    const pivot = g.getObjectByName('rear_door_left_pivot')!;
+    pivot.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.exportable === false) {
+        const pos = o.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+          assert.ok(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)));
+        }
+        count++;
+      }
+    });
+    disposeObject3D(g);
+    return count;
+  };
+  const noneMeshes = countPreviewMeshes('none');
+  for (const h of ['swing_handle', 't_handle', 'cam_lock'] as const) {
+    const cnt = countPreviewMeshes(h);
+    assert.ok(cnt > noneMeshes, `Handle style "${h}" (${cnt}) must emit more preview meshes than "none" (${noneMeshes})`);
+  }
+});
+
+test('custom rear door cutouts across single pan, thin slab, and double doors export strictly watertight STEP AP214 & valid analytic B-Rep and swing with hinges', () => {
+  const verifyStepWatertightAndOrient = (label: string, bodies: ReturnType<typeof extractSolidBodies>) => {
+    const stepText = generateStepAP214(bodies, `RearCut_${label}`, `FormCAD ${label}`);
+    const dataSection = stepText.split('DATA;')[1].split('ENDSEC;')[0];
+    const edgeUsage = new Map<string, { t: number; f: number }>();
+    const entities = new Map<string, string>();
+    for (const line of dataSection.split(/\r?\n/)) {
+      const m = line.match(/^#(\d+)=(.+);$/);
+      if (m) entities.set(m[1], m[2]);
+      const defMatch = line.match(/^#(\d+)=EDGE_CURVE\(/);
+      if (defMatch) {
+        edgeUsage.set(defMatch[1], { t: 0, f: 0 });
+        continue;
+      }
+      const oeMatch = line.match(/=ORIENTED_EDGE\('',\*,\*,#(\d+),\.(T|F)\.\);$/);
+      if (oeMatch) {
+        const stats = edgeUsage.get(oeMatch[1]);
+        assert.ok(stats, `${label}: unknown EDGE_CURVE #${oeMatch[1]}`);
+        if (oeMatch[2] === 'T') stats.t++;
+        else stats.f++;
+      }
+    }
+    let badEdges = 0;
+    for (const [, counts] of edgeUsage) {
+      if (counts.t !== counts.f || counts.t < 1) badEdges++;
+    }
+    assert.equal(badEdges, 0, `${label}: expected 0 non-manifold/open STEP edges, got ${badEdges}`);
+
+    // Also verify every EDGE_LOOP is strictly closed and every PLANE/CYLINDRICAL/SPHERICAL vertex sits on its surface
+    let innerBounds = 0;
+    let cylCount = 0;
+    for (const [, raw] of entities) {
+      if (raw.startsWith('CYLINDRICAL_SURFACE(')) cylCount++;
+      if (raw.startsWith('FACE_BOUND(')) innerBounds++;
+      if (!raw.startsWith('EDGE_LOOP(')) continue;
+      const lm = raw.match(/EDGE_LOOP\('',\(([^)]+)\)\)/)!;
+      const oeIds = lm[1].split(',').map((s) => s.trim().slice(1));
+      const verts = oeIds.map((oeId) => {
+        const oeM = entities.get(oeId)!.match(/ORIENTED_EDGE\('',\*,\*,#(\d+),\.(T|F)\.\)/)!;
+        const ecM = entities.get(oeM[1])!.match(/EDGE_CURVE\('',#(\d+),#(\d+),#(\d+),\.(T|F)\.\)/)!;
+        return oeM[2] === 'T' ? { s: ecM[1], e: ecM[2] } : { s: ecM[2], e: ecM[1] };
+      });
+      for (let i = 0; i < verts.length; i++) {
+        assert.equal(
+          verts[i].e,
+          verts[(i + 1) % verts.length].s,
+          `${label}: discontinuous EDGE_LOOP`,
+        );
+      }
+    }
+    assert.ok(innerBounds >= 2, `${label}: expected inner FACE_BOUND loops for rear door cutouts, got ${innerBounds}`);
+    assert.ok(cylCount >= 2, `${label}: expected CYLINDRICAL_SURFACE bores for circular/rounded rear cutouts, got ${cylCount}`);
+    return stepText;
+  };
+
+  // Case A: Single folded-pan rear door (doorT=22, R=2) with PLC + 2 switches + fan + cable
+  const rearPlc = {
+    ...createDefaultEquipmentItem('plc', 'rear', 'rear_plc_1'),
+    offsetX: 0,
+    offsetY: 55,
+  };
+  const rearSwitches: SwitchFaceEquipment = {
+    ...(createDefaultEquipmentItem('switch', 'rear', 'rear_sw_1') as SwitchFaceEquipment),
+    offsetX: -65,
+    offsetY: -80,
+    count: 2,
+    spacingX: 42,
+  };
+  const rearFan: FanFaceEquipment = {
+    ...(createDefaultEquipmentItem('fan', 'rear', 'rear_fan_1') as FanFaceEquipment),
+    presetId: 'fan_80',
+    fanDiameter: 76,
+    boltPitch: 71.5,
+    boltHoleDiameter: 4.5,
+    offsetX: 65,
+    offsetY: -80,
+  };
+  const singleRearParams: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    rearDoorMode: 'single',
+    rearCoverThickness: 22,
+    edgeFillet: 2,
+    equipment: [rearPlc, rearSwitches, rearFan],
+  };
+  const singleRearLayout = computeEnclosureLayout(singleRearParams, 'a5052');
+  assert.equal(
+    singleRearLayout.issues.length,
+    0,
+    `Single rear door layout should have 0 issues, got: ${singleRearLayout.issues.map((i) => `${i.code}:${i.message}`).join('; ')}`,
+  );
+  const singleRearGroup = buildElectricalEnclosureGroup(singleRearParams, 'a5052', {
+    showPreviewHardware: true,
+  });
+  const pivot = singleRearGroup.getObjectByName('rear_door_left_pivot')!;
+  assert.ok(pivot, 'Single rear door pivot must exist');
+  let rearSwitchPreviewCount = 0;
+  pivot.traverse((o) => {
+    if (o.name.startsWith('metal_pushbutton_switch_')) rearSwitchPreviewCount++;
+  });
+  assert.equal(
+    rearSwitchPreviewCount,
+    2,
+    'Rear-door preview pushbutton switches must be parented inside the hinged door pivot so they rotate with the door',
+  );
+  const singleRearBodies = extractSolidBodies(singleRearGroup);
+  const singleDoorBody = singleRearBodies.find((b) => b.name === 'enclosure_rear_door')!;
+  assert.ok(singleDoorBody, 'Expected enclosure_rear_door solid body');
+  verifyStepWatertightAndOrient('SinglePan_R2', [singleDoorBody]);
+  // Also verify triangle-mesh watertightness (includeAnalyticBrep: false) for STL/mesh integrity
+  const meshOnlyDoorBody = { ...singleDoorBody, analyticBrep: undefined };
+  const meshStep = generateStepAP214([meshOnlyDoorBody], 'MeshOnly_SinglePan', 'MeshOnly');
+  {
+    const edgeUsage = new Map<string, { t: number; f: number }>();
+    for (const line of meshStep.split('DATA;')[1].split('ENDSEC;')[0].split(/\r?\n/)) {
+      const dm = line.match(/^#(\d+)=EDGE_CURVE\(/);
+      if (dm) { edgeUsage.set(dm[1], { t: 0, f: 0 }); continue; }
+      const om = line.match(/=ORIENTED_EDGE\('',\*,\*,#(\d+),\.(T|F)\.\);$/);
+      if (om) { const s = edgeUsage.get(om[1])!; if (om[2] === 'T') s.t++; else s.f++; }
+    }
+    let bad = 0;
+    for (const [, c] of edgeUsage) if (c.t !== c.f || c.t < 1) bad++;
+    assert.equal(bad, 0, `SinglePan_R2 triangle mesh must be strictly watertight (badEdges=0), got ${bad}`);
+  }
+  const stlBuf = generateBinarySTL(extractTriangleMeshData(singleRearGroup));
+  assert.ok(stlBuf.byteLength > 84, 'Binary STL with rear door cutouts must be non-empty');
+  disposeObject3D(singleRearGroup);
+
+  // Case B: Thin solid slab rear door (doorT=4, R=0 and R=1.5) with rect + switch
+  for (const [tag, edgeFillet] of [
+    ['ThinSlab_R0', 0],
+    ['ThinSlab_R1_5', 1.5],
+  ] as const) {
+    const thinParams: EnclosureParams = {
+      ...DEFAULT_ENCLOSURE_PARAMS,
+      rearDoorMode: 'single',
+      rearCoverThickness: 4,
+      wallThickness: 2,
+      edgeFillet,
+      equipment: [
+        {
+          ...(createDefaultEquipmentItem('rect', 'rear', `thin_rect_${tag}`) as RectCutoutFaceEquipment),
+          width: 80,
+          height: 50,
+          cornerRadius: 4,
+          offsetX: 0,
+          offsetY: 50,
+        },
+        {
+          ...(createDefaultEquipmentItem('switch', 'rear', `thin_sw_${tag}`) as SwitchFaceEquipment),
+          count: 2,
+          offsetX: 0,
+          offsetY: -50,
+        },
+      ],
+    };
+    const thinGroup = buildElectricalEnclosureGroup(thinParams, 'a5052', { showPreviewHardware: false });
+    const thinDoor = extractSolidBodies(thinGroup).find((b) => b.name === 'enclosure_rear_door')!;
+    verifyStepWatertightAndOrient(tag, [thinDoor]);
+    disposeObject3D(thinGroup);
+  }
+
+  // Case C: Double rear doors (W=600, R=4) with cutouts on BOTH leaves + seam conflict check
+  const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
+  const seamCrossingRect: RectCutoutFaceEquipment = {
+    ...(createDefaultEquipmentItem('rect', 'rear', 'seam_crossing') as RectCutoutFaceEquipment),
+    width: 100,
+    height: 60,
+    offsetX: 0,
+    offsetY: 0,
+  };
+  const seamLayout = computeEnclosureLayout(
+    { ...widePreset.params, equipment: [seamCrossingRect] },
+    'sus304',
+  );
+  assert.ok(
+    seamLayout.issues.some((i) => i.code === 'REAR_DOOR_SEAM_CONFLICT' && i.severity === 'error'),
+    'Cutout crossing x=0 on double rear door must trigger REAR_DOOR_SEAM_CONFLICT error',
+  );
+
+  // Auto-placement via fitAndPlaceEquipmentOnFace avoids the center seam cleanly
+  const autoPlacedRear = fitAndPlaceEquipmentOnFace(
+    { ...widePreset.params, equipment: [] },
+    seamCrossingRect,
+    'rear',
+  );
+  const autoLayout = computeEnclosureLayout(
+    { ...widePreset.params, equipment: [autoPlacedRear] },
+    'sus304',
+  );
+  assert.equal(
+    autoLayout.issues.length,
+    0,
+    `fitAndPlaceEquipmentOnFace on double rear door must avoid seam cleanly, got: ${autoLayout.issues.map((i) => i.code).join(', ')}`,
+  );
+
+  // Cutouts on BOTH left & right double-door leaves export watertight STEP AP214
+  const doubleRearParams: EnclosureParams = {
+    ...widePreset.params,
+    edgeFillet: 4,
+    equipment: [
+      {
+        ...createDefaultEquipmentItem('plc', 'rear', 'dbl_left_plc'),
+        offsetX: -155,
+        offsetY: 40,
+      },
+      {
+        ...(createDefaultEquipmentItem('switch', 'rear', 'dbl_left_sw') as SwitchFaceEquipment),
+        count: 2,
+        offsetX: -155,
+        offsetY: -75,
+      },
+      {
+        ...(createDefaultEquipmentItem('fan', 'rear', 'dbl_right_fan') as FanFaceEquipment),
+        presetId: 'fan_92',
+        fanDiameter: 88,
+        boltPitch: 82.5,
+        boltHoleDiameter: 4.5,
+        offsetX: 155,
+        offsetY: 30,
+      },
+      {
+        ...createDefaultEquipmentItem('cable', 'rear', 'dbl_right_cable'),
+        offsetX: 155,
+        offsetY: -85,
+      },
+    ],
+  };
+  const doubleRearLayout = computeEnclosureLayout(doubleRearParams, 'sus304');
+  assert.equal(
+    doubleRearLayout.issues.length,
+    0,
+    `Double rear door cutouts on both leaves should have 0 DFM issues, got: ${doubleRearLayout.issues.map((i) => `${i.code}:${i.message}`).join('; ')}`,
+  );
+  const doubleRearGroup = buildElectricalEnclosureGroup(doubleRearParams, 'sus304', {
+    showPreviewHardware: true,
+  });
+  const doubleRearBodies = extractSolidBodies(doubleRearGroup);
+  const leftDoorBody = doubleRearBodies.find((b) => b.name === 'enclosure_rear_door_left')!;
+  const rightDoorBody = doubleRearBodies.find((b) => b.name === 'enclosure_rear_door_right')!;
+  assert.ok(leftDoorBody && rightDoorBody, 'Expected both double door solid bodies');
+  verifyStepWatertightAndOrient('DoubleLeaf_Left_OverlapNotch', [leftDoorBody]);
+  verifyStepWatertightAndOrient('DoubleLeaf_Right_Astragal', [rightDoorBody]);
+  disposeObject3D(doubleRearGroup);
+});
+
+test('generateEnclosureDrawing renders REAR DOOR DETAIL (BK), double-door seam line, and omits rear door in open-back mode', () => {
+  const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
+  const doubleWithRear: EnclosureParams = {
+    ...widePreset.params,
+    equipment: [
+      ...widePreset.params.equipment,
+      {
+        ...(createDefaultEquipmentItem('switch', 'rear', 'dwg_rear_sw') as SwitchFaceEquipment),
+        count: 2,
+        offsetX: -150,
+        offsetY: 0,
+      },
+      {
+        ...(createDefaultEquipmentItem('rect', 'rear', 'dwg_rear_rect') as RectCutoutFaceEquipment),
+        width: 90,
+        height: 60,
+        offsetX: 150,
+        offsetY: 20,
+      },
+    ],
+  };
+  const doc = generateEnclosureDrawing(doubleWithRear, 'sus304', { sheetSize: 'A3' });
+  const allSvg = doc.sheets.map((s) => s.svg).join('\n');
+  assert.ok(allSvg.includes('REAR DOOR DETAIL (BK)'), 'Drawing must render REAR DOOR DETAIL (BK) panel');
+  assert.ok(
+    doc.holes.some((h) => h.face === 'rear' && h.tag.startsWith('BK-')),
+    'Drawing hole table must include BK- tagged rear door cutouts',
+  );
+  assert.ok(allSvg.includes('id="rear-door-center-seam"'), 'Double rear door detail must draw rear-door-center-seam dashed line');
+
+  // Open-back mode omits REAR DOOR label on Sheet 1 and suppresses REAR DOOR DETAIL even if stale rear items exist
+  const openDoc = generateEnclosureDrawing(
+    {
+      ...DEFAULT_ENCLOSURE_PARAMS,
+      rearDoorMode: 'none',
+      equipment: [
+        {
+          ...(createDefaultEquipmentItem('switch', 'rear', 'stale_rear_sw') as SwitchFaceEquipment),
+          count: 1,
+          offsetX: 0,
+          offsetY: 0,
+        },
+      ],
+    },
+    'a5052',
+  );
+  assert.equal(openDoc.holes.length, 0, 'Open-back drawing must exclude disabled rear-door cutouts');
+  assert.equal(openDoc.sheets.length, 1, 'Open-back cabinet with only disabled rear cutouts collapses to 1 sheet');
+  assert.ok(!openDoc.sheets[0].svg.includes('REAR DOOR'), 'Open-back Sheet 1 must not show REAR DOOR label');
+});
+
 
 

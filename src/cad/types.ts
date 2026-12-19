@@ -4,7 +4,13 @@ export type ModelType = 'organizer_box' | 'electrical_enclosure';
 
 export type PlcBrand = 'seeku' | 'keyence' | 'custom';
 
-export type CabinetFaceId = 'front' | 'left' | 'right' | 'top' | 'bottom';
+export type CabinetFaceId = 'front' | 'rear' | 'left' | 'right' | 'top' | 'bottom';
+
+export type RearDoorMode = 'auto' | 'single' | 'double' | 'none';
+
+export type RearDoorHingeSide = 'left' | 'right';
+
+export type RearDoorHandleType = 'swing_handle' | 't_handle' | 'cam_lock' | 'none';
 
 export type FaceEquipmentType = 'plc' | 'switch' | 'cable' | 'rect' | 'fan';
 
@@ -173,6 +179,9 @@ export interface EnclosureParams {
   edgeFillet: number; // outer cabinet edge fillet radius mm (default 2)
   rearCoverThickness: number; // rear door thickness mm
   includeRearCoverInExport: boolean;
+  rearDoorMode?: RearDoorMode; // 'auto' (>500mm double), 'single', 'double', or 'none'
+  rearDoorHingeSide?: RearDoorHingeSide; // single door hinge side when viewed from rear ('right' default, or 'left')
+  rearDoorHandleType?: RearDoorHandleType; // rear door handle/latch preview style ('swing_handle' default)
   equipment: FaceEquipmentItem[];
 }
 
@@ -252,6 +261,7 @@ export interface EnclosureComputedLayout {
   totalSwitchCount: number;
   totalCableCount: number;
   totalFanCount: number;
+  hasRearDoor: boolean;
   isDoubleDoor: boolean;
   volumeCm3: number;
   massKg: number;

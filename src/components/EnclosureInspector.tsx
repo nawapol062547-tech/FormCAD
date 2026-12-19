@@ -23,6 +23,7 @@ import {
 import {
   fitAndPlaceEquipmentOnFace,
   rescaleEnclosureEquipment,
+  resolveRearDoorConfig,
 } from '../cad/validation';
 import { DimensionInput } from './DimensionInput';
 import {
@@ -39,6 +40,9 @@ import type {
   EnclosureParams,
   FaceEquipmentItem,
   FaceEquipmentType,
+  RearDoorHandleType,
+  RearDoorHingeSide,
+  RearDoorMode,
 } from '../cad/types';
 import type { Language, Translations } from '../i18n/translations';
 
@@ -57,6 +61,7 @@ interface EnclosureInspectorProps {
 
 const FACE_TO_CAMERA: Record<CabinetFaceId, CameraPreset> = {
   front: 'front',
+  rear: 'rear',
   left: 'left',
   right: 'side',
   top: 'top',
@@ -128,6 +133,7 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
   };
 
   const isDoorOpen = doorAngleDeg > 8;
+  const rearDoorCfg = resolveRearDoorConfig(params);
 
   const faceEquipmentCount = (face: CabinetFaceId): number =>
     params.equipment.filter((e) => e.face === face && e.enabled).length;
@@ -140,12 +146,12 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Minimalist Segmented Navigation: Cabinet/Door + 5 Customizable Faces */}
+      {/* Minimalist Segmented Navigation: Cabinet/Door + 6 Customizable Faces (incl. Rear Door) */}
       <div
         role="tablist"
         aria-label={t.enclosureInspectorTitle}
         data-testid="enclosure-face-tablist"
-        className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22]"
+        className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22] overflow-x-auto"
       >
         <button
           type="button"
@@ -153,7 +159,7 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
           data-testid="tab-body"
           aria-selected={activeTab === 'body'}
           onClick={() => setActiveTab('body')}
-          className={`px-2.5 py-2 text-[12.5px] font-medium rounded-md transition-all whitespace-nowrap shrink-0 ${
+          className={`px-2 py-2 text-[12px] font-medium rounded-md transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'body'
               ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
               : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
@@ -173,7 +179,7 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
               data-testid={`tab-face-${face}`}
               aria-selected={active}
               onClick={() => setActiveTab(face)}
-              className={`relative flex-1 min-w-0 px-1 py-2 text-[12.5px] font-medium rounded-md transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+              className={`relative flex-1 min-w-0 px-1 py-2 text-[12px] font-medium rounded-md transition-all whitespace-nowrap flex items-center justify-center gap-0.5 ${
                 active
                   ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
                   : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
@@ -267,28 +273,30 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
               <h3 className="text-[13px] font-medium text-[#6B7280] dark:text-[#8E96A4]">
                 {t.encStructureTitle}
               </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextAngle = isDoorOpen ? 0 : 105;
-                  onDoorAngleChange(nextAngle);
-                  if (nextAngle > 0) {
-                    onFocusFaceCamera('rear');
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  isDoorOpen
-                    ? 'bg-[#14171F] text-white dark:bg-[#F3F4F6] dark:text-[#11141B]'
-                    : 'bg-[#F4F5F7] dark:bg-[#191D26] text-[#14171F] dark:text-[#E5E7EB] hover:bg-[#E9ECF0] dark:hover:bg-[#222834]'
-                }`}
-              >
-                {isDoorOpen ? (
-                  <DoorClosed className="w-4 h-4" />
-                ) : (
-                  <DoorOpen className="w-4 h-4" />
-                )}
-                <span>{isDoorOpen ? t.closeDoor : t.openDoor}</span>
-              </button>
+              {rearDoorCfg.hasDoor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextAngle = isDoorOpen ? 0 : 105;
+                    onDoorAngleChange(nextAngle);
+                    if (nextAngle > 0) {
+                      onFocusFaceCamera('rear');
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    isDoorOpen
+                      ? 'bg-[#14171F] text-white dark:bg-[#F3F4F6] dark:text-[#11141B]'
+                      : 'bg-[#F4F5F7] dark:bg-[#191D26] text-[#14171F] dark:text-[#E5E7EB] hover:bg-[#E9ECF0] dark:hover:bg-[#222834]'
+                  }`}
+                >
+                  {isDoorOpen ? (
+                    <DoorClosed className="w-4 h-4" />
+                  ) : (
+                    <DoorOpen className="w-4 h-4" />
+                  )}
+                  <span>{isDoorOpen ? t.closeDoor : t.openDoor}</span>
+                </button>
+              )}
             </div>
 
             <div
@@ -296,12 +304,127 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
               className="rounded-lg bg-[#F4F5F7] dark:bg-[#161A22] px-3 py-2.5 text-[12.5px] text-[#5B6372] dark:text-[#9CA3AF] flex items-center justify-between gap-2"
             >
               <span className="font-medium text-[#14171F] dark:text-[#F3F4F6]">
-                {layout.isDoubleDoor ? t.doorModeDouble : t.doorModeSingle}
+                {!rearDoorCfg.hasDoor
+                  ? t.doorModeNone
+                  : layout.isDoubleDoor
+                    ? t.doorModeDouble
+                    : t.doorModeSingle}
               </span>
-              <span className="text-[#7B8392] dark:text-[#8E96A4] whitespace-nowrap">
-                {t.doorInnerHingeNote}
-              </span>
+              {rearDoorCfg.hasDoor && (
+                <span className="text-[#7B8392] dark:text-[#8E96A4] whitespace-nowrap">
+                  {t.doorInnerHingeNote}
+                </span>
+              )}
             </div>
+
+            {/* Rear Door Mode Selector: Auto / Single / Double / None */}
+            <div className="space-y-1.5">
+              <span className="block text-[12.5px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
+                {t.encRearDoorModeLabel}
+              </span>
+              <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22] p-0.5">
+                {(
+                  [
+                    ['auto', t.rearDoorModeAuto],
+                    ['single', t.rearDoorModeSingle],
+                    ['double', t.rearDoorModeDouble],
+                    ['none', t.rearDoorModeNone],
+                  ] as Array<[RearDoorMode, string]>
+                ).map(([modeVal, label]) => {
+                  const active = rearDoorCfg.mode === modeVal;
+                  return (
+                    <button
+                      key={modeVal}
+                      type="button"
+                      data-testid={`rear-door-mode-${modeVal}`}
+                      onClick={() => {
+                        if (modeVal === 'none') {
+                          onDoorAngleChange(0);
+                        }
+                        resizeEnclosure({ rearDoorMode: modeVal });
+                      }}
+                      className={`py-1.5 px-1 rounded-md text-[11.5px] font-medium transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
+                          : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Single-Door Hinge Side Selector (Left / Right when viewing from rear) */}
+            {rearDoorCfg.hasDoor && !rearDoorCfg.isDoubleDoor && (
+              <div className="space-y-1.5">
+                <span className="block text-[12.5px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
+                  {t.encRearDoorHingeLabel}
+                </span>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22] p-0.5">
+                  {(
+                    [
+                      ['left', t.rearDoorHingeLeft],
+                      ['right', t.rearDoorHingeRight],
+                    ] as Array<[RearDoorHingeSide, string]>
+                  ).map(([sideVal, label]) => {
+                    const active = rearDoorCfg.hingeSide === sideVal;
+                    return (
+                      <button
+                        key={sideVal}
+                        type="button"
+                        data-testid={`rear-door-hinge-${sideVal}`}
+                        onClick={() => patch({ rearDoorHingeSide: sideVal })}
+                        className={`py-1.5 px-2 rounded-md text-[12px] font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
+                            : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Rear Door Handle / Latch Style Selector */}
+            {rearDoorCfg.hasDoor && (
+              <div className="space-y-1.5">
+                <span className="block text-[12.5px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
+                  {t.encRearDoorHandleLabel}
+                </span>
+                <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22] p-0.5">
+                  {(
+                    [
+                      ['swing_handle', t.rearDoorHandleSwing],
+                      ['t_handle', t.rearDoorHandleT],
+                      ['cam_lock', t.rearDoorHandleCam],
+                      ['none', t.rearDoorHandleNone],
+                    ] as Array<[RearDoorHandleType, string]>
+                  ).map(([handleVal, label]) => {
+                    const active = rearDoorCfg.handleType === handleVal;
+                    return (
+                      <button
+                        key={handleVal}
+                        type="button"
+                        data-testid={`rear-door-handle-${handleVal}`}
+                        onClick={() => patch({ rearDoorHandleType: handleVal })}
+                        className={`py-1.5 px-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap truncate ${
+                          active
+                            ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
+                            : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div data-testid="enc-edge-fillet-control">
               <DimensionInput
@@ -314,25 +437,29 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                 onChange={(edgeFillet) => resizeEnclosure({ edgeFillet })}
               />
             </div>
-            <DimensionInput
-              id="enc-door-angle"
-              label={t.encDoorAngle}
-              value={Math.round(doorAngleDeg)}
-              min={0}
-              max={115}
-              step={5}
-              unit={t.unitDeg}
-              onChange={(deg) => onDoorAngleChange(deg)}
-            />
-            <DimensionInput
-              id="enc-rear-t"
-              label={t.encRearDoorThickness}
-              value={params.rearCoverThickness}
-              min={10}
-              max={40}
-              step={1}
-              onChange={(rearCoverThickness) => resizeEnclosure({ rearCoverThickness })}
-            />
+            {rearDoorCfg.hasDoor && (
+              <>
+                <DimensionInput
+                  id="enc-door-angle"
+                  label={t.encDoorAngle}
+                  value={Math.round(doorAngleDeg)}
+                  min={0}
+                  max={115}
+                  step={5}
+                  unit={t.unitDeg}
+                  onChange={(deg) => onDoorAngleChange(deg)}
+                />
+                <DimensionInput
+                  id="enc-rear-t"
+                  label={t.encRearDoorThickness}
+                  value={params.rearCoverThickness}
+                  min={10}
+                  max={40}
+                  step={1}
+                  onChange={(rearCoverThickness) => resizeEnclosure({ rearCoverThickness })}
+                />
+              </>
+            )}
             <DimensionInput
               id="enc-wall-t"
               label={t.encWallThickness}
@@ -343,24 +470,26 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
               onChange={(wallThickness) => resizeEnclosure({ wallThickness })}
             />
 
-            <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={params.includeRearCoverInExport}
-                onChange={(e) =>
-                  patch({ includeRearCoverInExport: e.target.checked })
-                }
-                className="h-4 w-4 rounded border-black/20 dark:border-white/25 accent-[#14171F] dark:accent-[#F3F4F6]"
-              />
-              <span className="text-[13.5px] text-[#454D5B] dark:text-[#CBD5E1]">
-                {t.encIncludeRearDoor}
-              </span>
-            </label>
+            {rearDoorCfg.hasDoor && (
+              <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={params.includeRearCoverInExport}
+                  onChange={(e) =>
+                    patch({ includeRearCoverInExport: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-black/20 dark:border-white/25 accent-[#14171F] dark:accent-[#F3F4F6]"
+                />
+                <span className="text-[13.5px] text-[#454D5B] dark:text-[#CBD5E1]">
+                  {t.encIncludeRearDoor}
+                </span>
+              </label>
+            )}
           </div>
         </div>
       )}
 
-      {/* PER-FACE CUSTOM EQUIPMENT EDITOR (FRONT / LEFT / RIGHT / TOP / BOTTOM) */}
+      {/* PER-FACE CUSTOM EQUIPMENT EDITOR (FRONT / REAR DOOR / LEFT / RIGHT / TOP / BOTTOM) */}
       {activeTab !== 'body' && activeFaceData && (
         <div className="space-y-4" data-testid={`face-editor-${activeTab}`}>
           {/* Face Header & Quick Camera Focus */}
@@ -384,57 +513,57 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
             </button>
           </div>
 
+          {activeTab === 'rear' && !rearDoorCfg.hasDoor && (
+            <div
+              data-testid="rear-door-disabled-notice"
+              className="rounded-lg border border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2.5 space-y-2"
+            >
+              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                {t.rearDoorDisabledHint}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  resizeEnclosure({ rearDoorMode: 'single' });
+                  onFocusFaceCamera('rear');
+                }}
+                className="inline-flex items-center rounded-md bg-amber-600 hover:bg-amber-700 px-2.5 py-1 text-xs font-medium text-white transition-colors"
+              >
+                {t.rearDoorEnableSingleBtn}
+              </button>
+            </div>
+          )}
+
           {/* Add Any of the 5 Feature Types to Current Face */}
           <div>
             <span className="block text-[12.5px] font-medium text-[#6B7280] dark:text-[#8E96A8] mb-2">
               {t.addEquipmentLabel}
             </span>
             <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                data-testid="add-plc-btn"
-                onClick={() => addEquipmentToFace(activeTab, 'plc')}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                <span>{t.addPlcBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="add-rect-btn"
-                onClick={() => addEquipmentToFace(activeTab, 'rect')}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                <span>{t.addRectBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="add-fan-btn"
-                onClick={() => addEquipmentToFace(activeTab, 'fan')}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                <span>{t.addFanBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="add-switch-btn"
-                onClick={() => addEquipmentToFace(activeTab, 'switch')}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                <span>{t.addSwitchBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="add-cable-btn"
-                onClick={() => addEquipmentToFace(activeTab, 'cable')}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                <span>{t.addCableBtn}</span>
-              </button>
+              {(
+                [
+                  { type: 'plc', testId: 'add-plc-btn', label: t.addPlcBtn },
+                  { type: 'rect', testId: 'add-rect-btn', label: t.addRectBtn },
+                  { type: 'fan', testId: 'add-fan-btn', label: t.addFanBtn },
+                  { type: 'switch', testId: 'add-switch-btn', label: t.addSwitchBtn },
+                  { type: 'cable', testId: 'add-cable-btn', label: t.addCableBtn },
+                ] as const
+              ).map(({ type, testId, label }) => {
+                const isRearDisabled = activeTab === 'rear' && !rearDoorCfg.hasDoor;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    data-testid={testId}
+                    disabled={isRearDisabled}
+                    onClick={() => addEquipmentToFace(activeTab, type)}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[#151922] transition-colors whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

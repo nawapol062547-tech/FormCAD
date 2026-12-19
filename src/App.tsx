@@ -109,6 +109,7 @@ function isValidEquipmentItem(item: unknown): item is EnclosureParams['equipment
   const e = item as Record<string, unknown>;
   const validFace =
     e.face === 'front' ||
+    e.face === 'rear' ||
     e.face === 'left' ||
     e.face === 'right' ||
     e.face === 'top' ||
@@ -217,6 +218,21 @@ function clampLoadedBox(raw?: Partial<OrganizerBoxParams>): OrganizerBoxParams {
 
 function normalizeLoadedEnclosure(raw?: Partial<EnclosureParams>): EnclosureParams {
   const src = raw ?? {};
+  const rearDoorMode =
+    src.rearDoorMode === 'single' ||
+    src.rearDoorMode === 'double' ||
+    src.rearDoorMode === 'none' ||
+    src.rearDoorMode === 'auto'
+      ? src.rearDoorMode
+      : 'auto';
+  const rearDoorHingeSide = src.rearDoorHingeSide === 'left' ? 'left' : 'right';
+  const rearDoorHandleType =
+    src.rearDoorHandleType === 't_handle' ||
+    src.rearDoorHandleType === 'cam_lock' ||
+    src.rearDoorHandleType === 'none' ||
+    src.rearDoorHandleType === 'swing_handle'
+      ? src.rearDoorHandleType
+      : 'swing_handle';
   return {
     width: safeFinite(src.width, DEFAULT_ENCLOSURE_PARAMS.width, 160, 800),
     height: safeFinite(src.height, DEFAULT_ENCLOSURE_PARAMS.height, 160, 800),
@@ -238,6 +254,9 @@ function normalizeLoadedEnclosure(raw?: Partial<EnclosureParams>): EnclosurePara
       typeof src.includeRearCoverInExport === 'boolean'
         ? src.includeRearCoverInExport
         : DEFAULT_ENCLOSURE_PARAMS.includeRearCoverInExport,
+    rearDoorMode,
+    rearDoorHingeSide,
+    rearDoorHandleType,
     equipment: Array.isArray(src.equipment)
       ? src.equipment.filter(isValidEquipmentItem)
       : DEFAULT_ENCLOSURE_PARAMS.equipment.map((e) => ({ ...e })),

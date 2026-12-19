@@ -128,7 +128,23 @@ export interface Translations {
   encIncludeRearDoor: string;
   doorModeSingle: string;
   doorModeDouble: string;
+  doorModeNone: string;
   doorInnerHingeNote: string;
+  encRearDoorModeLabel: string;
+  rearDoorModeAuto: string;
+  rearDoorModeSingle: string;
+  rearDoorModeDouble: string;
+  rearDoorModeNone: string;
+  encRearDoorHingeLabel: string;
+  rearDoorHingeLeft: string;
+  rearDoorHingeRight: string;
+  encRearDoorHandleLabel: string;
+  rearDoorHandleSwing: string;
+  rearDoorHandleT: string;
+  rearDoorHandleCam: string;
+  rearDoorHandleNone: string;
+  rearDoorDisabledHint: string;
+  rearDoorEnableSingleBtn: string;
 
   // Equipment Controls (PLC / Rect / Fan / Switch / Cable on any face)
   plcBrandLabel: string;
@@ -308,6 +324,7 @@ const TH: Translations = {
   tabBody: 'ตัวตู้/ฝาพับ',
   faceTabShort: {
     front: 'หน้า',
+    rear: 'หลัง',
     left: 'ซ้าย',
     right: 'ขวา',
     top: 'บน',
@@ -315,6 +332,7 @@ const TH: Translations = {
   },
   faceFullName: {
     front: 'ด้านหน้าตู้',
+    rear: 'ประตูหลัง (Rear Door)',
     left: 'ด้านซ้ายตู้',
     right: 'ด้านขวาตู้',
     top: 'ด้านบนตู้',
@@ -351,9 +369,26 @@ const TH: Translations = {
   encRearDoorThickness: 'ความหนาฝาประตูด้านหลัง',
   encDoorAngle: 'องศาการเปิดประตูด้านหลัง',
   encIncludeRearDoor: 'รวมฝาประตูด้านหลังในไฟล์ส่งออก .STEP',
-  doorModeSingle: 'ฝาพับเดี่ยว (กว้าง ≤ 500 mm)',
-  doorModeDouble: 'ประตูคู่เปิดตรงกลาง (กว้าง > 500 mm)',
+  doorModeSingle: 'ฝาพับเดี่ยว (Single Door)',
+  doorModeDouble: 'ประตูคู่เปิดตรงกลาง (Double Doors)',
+  doorModeNone: 'เปิดหลังโล่ง (ไม่มีประตูหลัง)',
   doorInnerHingeNote: 'บานพับซ่อนด้านใน',
+  encRearDoorModeLabel: 'รูปแบบประตูหลัง',
+  rearDoorModeAuto: 'อัตโนมัติ',
+  rearDoorModeSingle: 'บานเดี่ยว',
+  rearDoorModeDouble: 'บานคู่',
+  rearDoorModeNone: 'ไม่มีประตู',
+  encRearDoorHingeLabel: 'ฝั่งบานพับ (มองจากด้านหลัง)',
+  rearDoorHingeLeft: 'บานพับซ้าย',
+  rearDoorHingeRight: 'บานพับขวา',
+  encRearDoorHandleLabel: 'มือจับ / ตัวล็อกประตูหลัง',
+  rearDoorHandleSwing: 'มือจับสวิง',
+  rearDoorHandleT: 'มือจับตัว T',
+  rearDoorHandleCam: 'ลูกบิดล็อก',
+  rearDoorHandleNone: 'ไม่มีมือจับ',
+  rearDoorDisabledHint:
+    'ขณะนี้เลือกโหมด "ไม่มีประตูหลัง" — เปลี่ยนเป็นบานเดี่ยวหรือบานคู่เพื่อเจาะช่องและติดอุปกรณ์บนประตูหลัง',
+  rearDoorEnableSingleBtn: 'เปิดใช้ประตูบานเดี่ยว',
 
   plcBrandLabel: 'ยี่ห้อจอ PLC / HMI',
   plcBrandCustom: 'กำหนดเอง',
@@ -537,6 +572,7 @@ const EN: Translations = {
   tabBody: 'Body/Door',
   faceTabShort: {
     front: 'Front',
+    rear: 'Rear',
     left: 'Left',
     right: 'Right',
     top: 'Top',
@@ -544,6 +580,7 @@ const EN: Translations = {
   },
   faceFullName: {
     front: 'Front Face',
+    rear: 'Rear Door',
     left: 'Left Face',
     right: 'Right Face',
     top: 'Top Face',
@@ -580,9 +617,26 @@ const EN: Translations = {
   encRearDoorThickness: 'Rear Door Thickness',
   encDoorAngle: 'Rear Door Open Angle',
   encIncludeRearDoor: 'Include rear door(s) in .STEP export',
-  doorModeSingle: 'Single Hinged Door (Width ≤ 500 mm)',
-  doorModeDouble: 'Center Double Doors (Width > 500 mm)',
+  doorModeSingle: 'Single Hinged Door',
+  doorModeDouble: 'Center Double Doors',
+  doorModeNone: 'Open Back (No Rear Door)',
   doorInnerHingeNote: 'Inner Hinges',
+  encRearDoorModeLabel: 'Rear Door Style',
+  rearDoorModeAuto: 'Auto',
+  rearDoorModeSingle: 'Single',
+  rearDoorModeDouble: 'Double',
+  rearDoorModeNone: 'None',
+  encRearDoorHingeLabel: 'Hinge Side (Rear View)',
+  rearDoorHingeLeft: 'Left Hinge',
+  rearDoorHingeRight: 'Right Hinge',
+  encRearDoorHandleLabel: 'Rear Handle / Latch',
+  rearDoorHandleSwing: 'Swing',
+  rearDoorHandleT: 'T-Handle',
+  rearDoorHandleCam: 'Cam Lock',
+  rearDoorHandleNone: 'None',
+  rearDoorDisabledHint:
+    'Rear door is currently disabled ("None"). Switch to Single or Double door to machine cutouts on the rear door.',
+  rearDoorEnableSingleBtn: 'Enable Single Door',
 
   plcBrandLabel: 'PLC / HMI Brand',
   plcBrandCustom: 'Custom',
@@ -691,6 +745,10 @@ const EN: Translations = {
       CABLE_OVERLAP: 'Cable hole spacing is too tight for the selected hole diameter.',
       CABLE_OUT_OF_BOUNDS: 'Cable holes collide with cabinet edges or rear door seam.',
       FACE_FEATURE_COLLISION: 'Features on the same face overlap or are too close together.',
+      REAR_DOOR_SEAM_CONFLICT:
+        'Rear door cutout crosses the double-door center seam. Shift it onto the left or right leaf, or switch to Single Door.',
+      REAR_DOOR_DISABLED_CUTOUTS:
+        'Rear door has cutouts configured, but Rear Door Style is set to "None".',
     };
     return map[code] ?? fallback;
   },

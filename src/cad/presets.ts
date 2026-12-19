@@ -25,6 +25,7 @@ export const PLC_CUTOUT_CLEARANCE_MM = 3.0;
 
 export const CABINET_FACE_ORDER: CabinetFaceId[] = [
   'front',
+  'rear',
   'left',
   'right',
   'top',
@@ -416,6 +417,9 @@ export const DEFAULT_ENCLOSURE_PARAMS: EnclosureParams = {
   edgeFillet: DEFAULT_CABINET_EDGE_FILLET_MM,
   rearCoverThickness: 22,
   includeRearCoverInExport: true,
+  rearDoorMode: 'auto',
+  rearDoorHingeSide: 'right',
+  rearDoorHandleType: 'swing_handle',
   equipment: [
     {
       id: 'plc_front_default',
