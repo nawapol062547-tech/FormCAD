@@ -368,6 +368,10 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title =
+      lang === 'th'
+        ? 'FormCAD Studio — ออกแบบโมเดล 3 มิติเชิงวิศวกรรม'
+        : 'FormCAD Studio — Parametric 3D Engineering CAD';
   }, [lang]);
 
   useEffect(() => {

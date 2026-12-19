@@ -103,12 +103,15 @@ const FACE_TITLE: Record<CabinetFaceId, string> = {
   bottom: 'BOTTOM',
 };
 
-const FACE_DATUM_NOTE: Record<CabinetFaceId, { xAxis: string; yAxis: string }> = {
-  front: { xAxis: 'from Left Edge', yAxis: 'from Bottom Edge' },
-  right: { xAxis: 'from Front Edge', yAxis: 'from Bottom Edge' },
-  left: { xAxis: 'from Rear Body Edge', yAxis: 'from Bottom Edge' },
-  top: { xAxis: 'from Left Edge', yAxis: 'from Front Edge' },
-  bottom: { xAxis: 'from Left Edge', yAxis: 'from Rear Body Edge' },
+const FACE_DATUM_NOTE: Record<
+  CabinetFaceId,
+  { xAxis: string; yAxis: string; short: string }
+> = {
+  front: { xAxis: 'from Left Edge', yAxis: 'from Bottom Edge', short: 'Left, Bottom' },
+  right: { xAxis: 'from Front Edge', yAxis: 'from Bottom Edge', short: 'Front, Bottom' },
+  left: { xAxis: 'from Rear Body Edge', yAxis: 'from Bottom Edge', short: 'Rear, Bottom' },
+  top: { xAxis: 'from Left Edge', yAxis: 'from Front Edge', short: 'Left, Front' },
+  bottom: { xAxis: 'from Left Edge', yAxis: 'from Rear Body Edge', short: 'Left, Rear' },
 };
 
 const MATERIAL_DEFAULT_FINISH: Record<MaterialFinishId, string> = {
@@ -329,7 +332,7 @@ function svgDefs(): string {
       <path d="M0,0 L10,3 L0,6 Z" fill="#111827" />
     </marker>
     <marker id="dim-arrow-blue-end" viewBox="0 0 10 6" refX="10" refY="3" markerWidth="6.5" markerHeight="4.5" orient="auto">
-      <path d="M0,0 L10,3 L0,6 Z" fill="#1D4ED8" />
+      <path d="M0,0 L10,3 L0,6 Z" fill="#111827" />
     </marker>
     <style>
       .cad-font { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
@@ -338,9 +341,9 @@ function svgDefs(): string {
       .tb-val { font-family: Arial, "Helvetica Neue", sans-serif; font-size: 13px; font-weight: 600; fill: #0F172A; }
       .tb-tol { font-family: Arial, "Helvetica Neue", sans-serif; font-size: 10.5px; fill: #111111; }
       .dim-text { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 11px; font-weight: 600; fill: #111827; }
-      .dim-text-sm { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 9.5px; font-weight: 600; fill: #1D4ED8; }
+      .dim-text-sm { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 9.5px; font-weight: 600; fill: #111827; }
       .view-title { font-family: Arial, "Helvetica Neue", sans-serif; font-size: 12px; font-weight: 700; fill: #111827; letter-spacing: 0.04em; }
-      .tag-text { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 8.5px; font-weight: 700; fill: #B91C1C; }
+      .tag-text { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 8.5px; font-weight: 700; fill: #111827; }
       .tbl-head { font-family: Arial, "Helvetica Neue", sans-serif; font-size: 9.5px; font-weight: 700; fill: #111827; }
       .tbl-cell { font-family: "JetBrains Mono", "Consolas", Arial, sans-serif; font-size: 9.2px; fill: #111827; }
       .zone-text { font-family: Arial, "Helvetica Neue", sans-serif; font-size: 10px; font-weight: 600; fill: #374151; }
@@ -640,14 +643,25 @@ function renderHDim(
   const dir = dimY < anchorY ? -1 : 1;
   const extStart = anchorY + dir * 3;
   const extEnd = dimY + dir * 5;
+  const span = Math.abs(x2 - x1);
   const midX = (x1 + x2) / 2;
+  if (span < 22) {
+    const labelX = Math.max(x1, x2) + 5;
+    return `
+    <g>
+      <line x1="${x1.toFixed(1)}" y1="${extStart.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${extEnd.toFixed(1)}" stroke="${color}" stroke-width="0.7" />
+      <line x1="${x2.toFixed(1)}" y1="${extStart.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${extEnd.toFixed(1)}" stroke="${color}" stroke-width="0.7" />
+      <line x1="${x1.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="${color}" stroke-width="0.9" />
+      <text x="${labelX.toFixed(1)}" y="${(dimY + 3.5).toFixed(1)}" text-anchor="start" class="dim-text">${escapeXml(label)}</text>
+    </g>`;
+  }
   const textY = dimY - 4;
   return `
     <g>
       <line x1="${x1.toFixed(1)}" y1="${extStart.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${extEnd.toFixed(1)}" stroke="${color}" stroke-width="0.7" />
       <line x1="${x2.toFixed(1)}" y1="${extStart.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${extEnd.toFixed(1)}" stroke="${color}" stroke-width="0.7" />
       <line x1="${x1.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="${color}" stroke-width="0.9" marker-start="url(#dim-arrow-start)" marker-end="url(#dim-arrow-end)" />
-      <rect x="${(midX - label.length * 3.5 - 3).toFixed(1)}" y="${(textY - 10).toFixed(1)}" width="${(label.length * 7 + 6).toFixed(1)}" height="12" fill="#FFFFFF" opacity="0.9" />
+      <rect x="${(midX - label.length * 3.5 - 3).toFixed(1)}" y="${(textY - 10).toFixed(1)}" width="${(label.length * 7 + 6).toFixed(1)}" height="12" fill="#FFFFFF" opacity="0.95" />
       <text x="${midX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" class="dim-text">${escapeXml(label)}</text>
     </g>`;
 }
@@ -691,6 +705,51 @@ function renderVDim(
     </g>`;
 }
 
+interface CalloutPlacementBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  hasLeftVDim?: boolean;
+}
+
+/**
+ * Checks whether a 2D line segment intersects an axis-aligned rectangle (Liang-Barsky).
+ */
+function segmentIntersectsBox(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  box: { x0: number; y0: number; x1: number; y1: number },
+): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const checks: Array<[number, number]> = [
+    [-dx, x1 - box.x0],
+    [dx, box.x1 - x1],
+    [-dy, y1 - box.y0],
+    [dy, box.y1 - y1],
+  ];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
 /**
  * Draws all cutouts belonging to a given cabinet face inside a 2D view rectangle
  * spanning [ox, ox + faceW*scale] x [oy, oy + faceH*scale], where +u is right and +v is up.
@@ -703,6 +762,7 @@ function renderFaceCutouts(
   scale: number,
   showTags: boolean,
   showSizeLabels: boolean,
+  calloutBounds?: CalloutPlacementBounds,
 ): string {
   const halfW = face.faceWidth / 2;
   const halfH = face.faceHeight / 2;
@@ -744,19 +804,14 @@ function renderFaceCutouts(
       );
       // Centerlines
       out.push(
-        `<line x1="${(x - 5).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x + rw + 5).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#DC2626" stroke-width="0.6" stroke-dasharray="8,2.5,2,2.5" />`,
+        `<line x1="${(x - 5).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(x + rw + 5).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#64748B" stroke-width="0.6" stroke-dasharray="8,2.5,2,2.5" />`,
       );
       out.push(
-        `<line x1="${cx.toFixed(1)}" y1="${(y - 5).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y + rh + 5).toFixed(1)}" stroke="#DC2626" stroke-width="0.6" stroke-dasharray="8,2.5,2,2.5" />`,
+        `<line x1="${cx.toFixed(1)}" y1="${(y - 5).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(y + rh + 5).toFixed(1)}" stroke="#64748B" stroke-width="0.6" stroke-dasharray="8,2.5,2,2.5" />`,
       );
       if (showTags) {
         out.push(
-          `<text x="${cx.toFixed(1)}" y="${(cy - (showSizeLabels ? 3 : -3)).toFixed(1)}" text-anchor="middle" class="tag-text" paint-order="stroke" stroke="#FFFFFF" stroke-width="2.5">${escapeXml(h.tag)}</text>`,
-        );
-      }
-      if (showSizeLabels) {
-        out.push(
-          `<text x="${cx.toFixed(1)}" y="${(cy + 10).toFixed(1)}" text-anchor="middle" class="dim-text-sm" paint-order="stroke" stroke="#FFFFFF" stroke-width="2.5">${fmtMm(h.width)}×${fmtMm(h.height)}</text>`,
+          `<text x="${cx.toFixed(1)}" y="${(cy + 3).toFixed(1)}" text-anchor="middle" class="tag-text" paint-order="stroke" stroke="#FFFFFF" stroke-width="2.5">${escapeXml(h.tag)}</text>`,
         );
       }
     } else if (h.diameter) {
@@ -767,10 +822,10 @@ function renderFaceCutouts(
       // Center crosshair
       const cl = Math.max(r + 3.5, 5.5);
       out.push(
-        `<line x1="${(cx - cl).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + cl).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#DC2626" stroke-width="0.55" stroke-dasharray="6,2,1.5,2" />`,
+        `<line x1="${(cx - cl).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + cl).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#64748B" stroke-width="0.55" stroke-dasharray="6,2,1.5,2" />`,
       );
       out.push(
-        `<line x1="${cx.toFixed(1)}" y1="${(cy - cl).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + cl).toFixed(1)}" stroke="#DC2626" stroke-width="0.55" stroke-dasharray="6,2,1.5,2" />`,
+        `<line x1="${cx.toFixed(1)}" y1="${(cy - cl).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + cl).toFixed(1)}" stroke="#64748B" stroke-width="0.55" stroke-dasharray="6,2,1.5,2" />`,
       );
       if (showTags && h.category !== 'fan_bolt') {
         const placeAbove = circleAboveMap.get(h.tag) ?? true;
@@ -780,9 +835,296 @@ function renderFaceCutouts(
         );
       } else if (showTags && h.category === 'fan_bolt' && scale >= 0.65) {
         out.push(
-          `<text x="${(cx + r + 2).toFixed(1)}" y="${(cy - 2).toFixed(1)}" font-family="monospace" font-size="6.8" font-weight="700" fill="#B91C1C" paint-order="stroke" stroke="#FFFFFF" stroke-width="2">${escapeXml(h.tag)}</text>`,
+          `<text x="${(cx + r + 2).toFixed(1)}" y="${(cy - 2).toFixed(1)}" font-family="monospace" font-size="6.8" font-weight="700" fill="#111827" paint-order="stroke" stroke="#FFFFFF" stroke-width="2">${escapeXml(h.tag)}</text>`,
         );
       }
+    }
+  }
+
+  // Standard JIS/ISO circular hole diameter callouts (e.g. "2-Ø22", "Ø76", "4-Ø4.5")
+  if (showSizeLabels && circleHoles.length > 0) {
+    const faceW = face.faceWidth * scale;
+    const faceH = face.faceHeight * scale;
+
+    // Group circular holes by (category, formatted diameter)
+    const groups = new Map<string, DrawingHoleEntry[]>();
+    for (const h of circleHoles) {
+      if (!h.diameter) continue;
+      const key = `${h.category}:${fmtMm(h.diameter)}`;
+      const list = groups.get(key) ?? [];
+      list.push(h);
+      groups.set(key, list);
+    }
+
+    // Track obstacle boxes (all circles + rects + already-placed callouts)
+    const cutoutObstacles: Array<{ tag: string; x0: number; y0: number; x1: number; y1: number }> = [];
+    const labelObstacles: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+    // Track vertical X witness lines (going UP from holes/rects to oy) and horizontal Y witness lines (going RIGHT to ox + faceW)
+    const vWitnessLines: Array<{ x: number; y0: number; y1: number }> = [];
+    const hWitnessLines: Array<{ y: number; x0: number; x1: number }> = [];
+
+    for (const h of holesForFace) {
+      const cx = toX(h.offsetX);
+      const cy = toY(h.offsetY);
+      if ((h.category === 'plc' || h.category === 'rect') && h.width && h.height) {
+        const hw = (h.width * scale) / 2;
+        const hh = (h.height * scale) / 2;
+        cutoutObstacles.push({
+          tag: h.tag,
+          x0: cx - hw - 3,
+          y0: cy - hh - 3,
+          x1: cx + hw + 3,
+          y1: cy + hh + 3,
+        });
+        vWitnessLines.push({ x: cx - hw, y0: oy, y1: cy - hh });
+        vWitnessLines.push({ x: cx + hw, y0: oy, y1: cy - hh });
+        hWitnessLines.push({ y: cy - hh, x0: cx + hw, x1: ox + faceW });
+        hWitnessLines.push({ y: cy + hh, x0: cx + hw, x1: ox + faceW });
+      } else if (h.diameter) {
+        const rr = Math.max(2, (h.diameter / 2) * scale) + 3;
+        cutoutObstacles.push({
+          tag: h.tag,
+          x0: cx - rr,
+          y0: cy - rr,
+          x1: cx + rr,
+          y1: cy + rr,
+        });
+        vWitnessLines.push({ x: cx, y0: oy, y1: cy });
+        hWitnessLines.push({ y: cy, x0: cx, x1: ox + faceW });
+      }
+    }
+
+    const overlapsObstacle = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+      cutoutObstacles.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0) ||
+      labelObstacles.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+
+    const countWitnessCrossings = (b: { x0: number; y0: number; x1: number; y1: number }) => {
+      let hits = 0;
+      for (const vl of vWitnessLines) {
+        if (vl.x >= b.x0 - 1.5 && vl.x <= b.x1 + 1.5 && b.y1 >= vl.y0 && b.y0 <= vl.y1) {
+          hits++;
+        }
+      }
+      for (const hl of hWitnessLines) {
+        if (hl.y >= b.y0 - 1.5 && hl.y <= b.y1 + 1.5 && b.x1 >= hl.x0 && b.x0 <= hl.x1) {
+          hits++;
+        }
+      }
+      return hits;
+    };
+
+    const crossesOuterWall = (b: { x0: number; y0: number; x1: number; y1: number }) => {
+      const m = 4.5;
+      const hitsLeft = b.x0 < ox + m && b.x1 > ox - m;
+      const hitsRight = b.x0 < ox + faceW + m && b.x1 > ox + faceW - m;
+      const hitsTop = b.y0 < oy + m && b.y1 > oy - m;
+      const hitsBottom = b.y0 < oy + faceH + m && b.y1 > oy + faceH - m;
+      return (hitsLeft ? 1 : 0) + (hitsRight ? 1 : 0) + (hitsTop ? 1 : 0) + (hitsBottom ? 1 : 0);
+    };
+
+    const leftClearRight = calloutBounds?.hasLeftVDim ? ox - 44 : ox - 8;
+    const leftVDimTextBox = calloutBounds?.hasLeftVDim
+      ? { x0: ox - 38, y0: oy + faceH / 2 - 20, x1: ox - 20, y1: oy + faceH / 2 + 20 }
+      : null;
+
+    for (const list of groups.values()) {
+      const dia = list[0].diameter!;
+      const label = list.length > 1 ? `${list.length}-Ø${fmtMm(dia)}` : `Ø${fmtMm(dia)}`;
+      // Generous width for JetBrains Mono @ 9.5px so labels never clip or overrun walls
+      const labelW = label.length * 6.4 + 6;
+      const labelH = 12;
+
+      // Evaluate up to 4 extreme holes (bottom-left, bottom-right, top-left, top-right) as potential anchors
+      const extremes = [
+        [...list].sort((a, b) => a.yFromBottom - b.yFromBottom || a.xFromLeft - b.xFromLeft)[0],
+        [...list].sort((a, b) => a.yFromBottom - b.yFromBottom || b.xFromLeft - a.xFromLeft)[0],
+        [...list].sort((a, b) => b.yFromBottom - a.yFromBottom || a.xFromLeft - b.xFromLeft)[0],
+        [...list].sort((a, b) => b.yFromBottom - a.yFromBottom || b.xFromLeft - a.xFromLeft)[0],
+      ];
+      const seenTags = new Set<string>();
+      const anchorPool: DrawingHoleEntry[] = [];
+      for (const item of extremes) {
+        if (item && !seenTags.has(item.tag)) {
+          seenTags.add(item.tag);
+          anchorPool.push(item);
+        }
+      }
+
+      const diag = Math.SQRT1_2;
+      const steepX = 0.38;
+      const steepY = 0.925;
+      const shallowX = 0.85;
+      const shallowY = 0.52;
+
+      interface CalloutCandidate {
+        anchorTag: string;
+        isExteriorLeft: boolean;
+        rimX: number;
+        rimY: number;
+        kneeX: number;
+        kneeY: number;
+        shelfEndX: number;
+        textX: number;
+        textAnchor: 'start' | 'end';
+        box: { x0: number; y0: number; x1: number; y1: number };
+      }
+
+      const candidates: CalloutCandidate[] = [];
+
+      // Strictly obtuse interior leader elbows (sign(dx) === sign(shelfDir)) so the stem NEVER crosses its own text
+      const specs: Array<[number, number, number, number, -1 | 1]> = [
+        [-diag, diag, -9, 13, -1],
+        [diag, diag, 9, 13, 1],
+        [-steepX, steepY, -5, 13, -1],
+        [steepX, steepY, 5, 13, 1],
+        [-steepX, steepY, -6, 24, -1],
+        [steepX, steepY, 6, 24, 1],
+        [-diag, -diag, -9, -13, -1],
+        [diag, -diag, 9, -13, 1],
+        [-steepX, -steepY, -5, -14, -1],
+        [steepX, -steepY, 5, -14, 1],
+        [-diag, -diag, -10, -24, -1],
+        [diag, -diag, 10, -24, 1],
+        [-shallowX, -shallowY, -12, -8, -1],
+        [shallowX, -shallowY, 12, -8, 1],
+        [-shallowX, shallowY, -12, 9, -1],
+        [shallowX, shallowY, 12, 9, 1],
+      ];
+
+      for (const anchor of anchorPool) {
+        const cx = toX(anchor.offsetX);
+        const cy = toY(anchor.offsetY);
+        const r = Math.max(1.8, (dia / 2) * scale);
+
+        for (const [ux, uy, dx, dy, shelfDir] of specs) {
+          const rimX = cx + ux * r;
+          const rimY = cy + uy * r;
+          const kneeX = rimX + dx;
+          const kneeY = rimY + dy;
+          const shelfEndX = kneeX + shelfDir * labelW;
+          const x0 = Math.min(kneeX, shelfEndX);
+          const x1 = Math.max(kneeX, shelfEndX);
+          const y0 = kneeY - labelH;
+          const y1 = kneeY + 1.5;
+          candidates.push({
+            anchorTag: anchor.tag,
+            isExteriorLeft: false,
+            rimX,
+            rimY,
+            kneeX,
+            kneeY,
+            shelfEndX,
+            textX: shelfDir < 0 ? kneeX - 2.5 : kneeX + 2.5,
+            textAnchor: shelfDir < 0 ? 'end' : 'start',
+            box: { x0, y0, x1, y1 },
+          });
+        }
+
+        // Clean exterior-left candidates (routed cleanly outside the left wall & past any left VDim)
+        if (calloutBounds && leftClearRight - labelW >= calloutBounds.minX + 2) {
+          const extOffsets = [0, -14, 14, -26, 26, -38, 38];
+          for (const dyOff of extOffsets) {
+            const kneeX = leftClearRight;
+            const kneeY = clampNum(
+              cy + dyOff,
+              Math.max(calloutBounds.minY + labelH + 2, oy + labelH + 2),
+              Math.min(calloutBounds.maxY - 4, oy + faceH - 2),
+            );
+            const vx = kneeX - cx;
+            const vy = kneeY - cy;
+            const dist = Math.hypot(vx, vy) || 1;
+            const rimX = cx + (vx / dist) * r;
+            const rimY = cy + (vy / dist) * r;
+            const shelfEndX = kneeX - labelW;
+            candidates.push({
+              anchorTag: anchor.tag,
+              isExteriorLeft: true,
+              rimX,
+              rimY,
+              kneeX,
+              kneeY,
+              shelfEndX,
+              textX: kneeX - 2.5,
+              textAnchor: 'end',
+              box: { x0: shelfEndX, y0: kneeY - labelH, x1: kneeX, y1: kneeY + 1.5 },
+            });
+          }
+        }
+      }
+
+      // Score candidates: strictly prevent overlapping walls, holes, labels, or overall dims
+      const pad = 5;
+      let best = candidates[0];
+      let bestScore = Infinity;
+      for (const cand of candidates) {
+        let score = 0;
+        if (overlapsObstacle(cand.box)) score += 1000;
+        score += crossesOuterWall(cand.box) * 800;
+
+        // Check if leader stem crosses another hole/cutout or the left vertical dimension text
+        const stemHitsOther = cutoutObstacles.some(
+          (o) =>
+            o.tag !== cand.anchorTag &&
+            segmentIntersectsBox(cand.rimX, cand.rimY, cand.kneeX, cand.kneeY, o),
+        );
+        if (stemHitsOther) score += 180;
+        if (
+          leftVDimTextBox &&
+          segmentIntersectsBox(cand.rimX, cand.rimY, cand.kneeX, cand.kneeY, leftVDimTextBox)
+        ) {
+          score += 260;
+        }
+
+        if (cand.isExteriorLeft) {
+          // Slight preference for clean interior when an obstacle-free interior spot exists
+          score += 32;
+          // Prefer shorter vertical deflection on exterior-left leaders
+          score += Math.abs(cand.kneeY - cand.rimY) * 0.4;
+          if (calloutBounds) {
+            if (
+              cand.box.x0 < calloutBounds.minX + 1 ||
+              cand.box.x1 > leftClearRight + 0.5 ||
+              cand.box.y0 < calloutBounds.minY + 2 ||
+              cand.box.y1 > calloutBounds.maxY - 2
+            ) {
+              score += 1500;
+            }
+          }
+        } else {
+          score += countWitnessCrossings(cand.box) * 55;
+          const outLeft = Math.max(0, ox + pad - cand.box.x0);
+          const outRight = Math.max(0, cand.box.x1 - (ox + faceW - pad));
+          const outTop = Math.max(0, oy + pad - cand.box.y0);
+          const outBottom = Math.max(0, cand.box.y1 - (oy + faceH - pad));
+          if (outLeft > 0 || outRight > 0 || outTop > 0 || outBottom > 0) {
+            // Never let an "interior" candidate protrude across top/right/bottom/left walls
+            score += 700 + (outLeft + outRight + outTop + outBottom) * 12;
+          }
+        }
+
+        if (score < bestScore) {
+          bestScore = score;
+          best = cand;
+        }
+      }
+
+      labelObstacles.push({
+        x0: best.box.x0 - 2.5,
+        y0: best.box.y0 - 2.5,
+        x1: best.box.x1 + 2.5,
+        y1: best.box.y1 + 2.5,
+      });
+
+      const bgX = best.box.x0;
+      const bgY = best.kneeY - labelH + 0.5;
+      const bgW = best.box.x1 - best.box.x0;
+      out.push(`
+        <g>
+          <rect x="${bgX.toFixed(1)}" y="${bgY.toFixed(1)}" width="${bgW.toFixed(1)}" height="${(labelH - 1).toFixed(1)}" rx="1.5" fill="#FFFFFF" />
+          <polyline points="${best.shelfEndX.toFixed(1)},${best.kneeY.toFixed(1)} ${best.kneeX.toFixed(1)},${best.kneeY.toFixed(1)} ${best.rimX.toFixed(1)},${best.rimY.toFixed(1)}" fill="none" stroke="#111827" stroke-width="0.75" marker-end="url(#dim-arrow-end)" />
+          <text x="${best.textX.toFixed(1)}" y="${(best.kneeY - 2.5).toFixed(1)}" text-anchor="${best.textAnchor}" class="dim-text-sm">${escapeXml(label)}</text>
+        </g>
+      `);
     }
   }
 
@@ -790,7 +1132,7 @@ function renderFaceCutouts(
 }
 
 /**
- * Distributes 1D ordinate label positions so adjacent labels never collide.
+ * Distributes 1D ordinate label positions with uniform minimum gap (used for Y axis).
  */
 function spreadPositions(raw: number[], minGap: number, minBound: number, maxBound: number): number[] {
   if (raw.length === 0) return [];
@@ -821,8 +1163,249 @@ function spreadPositions(raw: number[], minGap: number, minBound: number, maxBou
 }
 
 /**
- * Renders Sheet 1: Third-Angle Orthographic Assembly (Top, Front, Right Side Views),
- * Overall Cabinet Dimensions, Sheet Thickness, Bend Radius, and General Notes.
+ * Width-aware symmetric 1D spreader for horizontal ordinate labels so monospace
+ * labels of varying lengths (e.g. "0", "103.5", "131", "225.8") never collide.
+ */
+function spreadVariablePositions(
+  raw: number[],
+  widths: number[],
+  padGap: number,
+  minBound: number,
+  maxBound: number,
+): { placed: number[]; hasOverlap: boolean } {
+  const n = raw.length;
+  if (n === 0) return { placed: [], hasOverlap: false };
+  const placed = [...raw];
+  const minLeft = minBound + widths[0] / 2;
+  const maxRight = maxBound - widths[n - 1] / 2;
+
+  // Iterative symmetric push-apart relaxation keeps clusters centered over their witness lines
+  for (let iter = 0; iter < 32; iter++) {
+    let moved = false;
+    for (let i = 1; i < n; i++) {
+      const req = (widths[i - 1] + widths[i]) / 2 + padGap;
+      const dist = placed[i] - placed[i - 1];
+      if (dist < req - 0.05) {
+        const push = (req - dist) / 2;
+        placed[i - 1] -= push;
+        placed[i] += push;
+        moved = true;
+      }
+    }
+    if (placed[0] < minLeft) {
+      placed[0] = minLeft;
+      moved = true;
+    }
+    if (placed[n - 1] > maxRight) {
+      placed[n - 1] = maxRight;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+
+  // Final deterministic forward + backward pass to enforce strict minimum separation
+  placed[0] = Math.max(minLeft, placed[0]);
+  for (let i = 1; i < n; i++) {
+    const req = (widths[i - 1] + widths[i]) / 2 + padGap;
+    if (placed[i] - placed[i - 1] < req) {
+      placed[i] = placed[i - 1] + req;
+    }
+  }
+  if (placed[n - 1] > maxRight) {
+    placed[n - 1] = maxRight;
+    for (let i = n - 2; i >= 0; i--) {
+      const req = (widths[i] + widths[i + 1]) / 2 + padGap;
+      if (placed[i + 1] - placed[i] < req) {
+        placed[i] = placed[i + 1] - req;
+      }
+    }
+  }
+  if (placed[0] < minLeft) {
+    const shift = minLeft - placed[0];
+    for (let i = 0; i < n; i++) {
+      placed[i] += shift;
+    }
+  }
+
+  let hasOverlap = false;
+  for (let i = 1; i < n; i++) {
+    const req = (widths[i - 1] + widths[i]) / 2 + padGap * 0.7;
+    if (placed[i] - placed[i - 1] < req - 0.5 || placed[i] + widths[i] / 2 > maxBound + 1) {
+      hasOverlap = true;
+      break;
+    }
+  }
+  return { placed, hasOverlap };
+}
+
+/**
+ * Renders ordinate dimensions starting from 0 at the face's left/bottom outer edges:
+ * - Horizontal (top edge, left -> right): 0 -> circular hole centers & rectangular cutout left/right edges
+ * - Vertical (right edge, bottom -> top): 0 -> circular hole centers & rectangular cutout bottom/top edges
+ * Witness lines extend directly from each hole center or cutout edge to its ordinate label.
+ */
+function renderFaceEdgeOrdinates(
+  face: FaceComputedCutouts,
+  holesForFace: DrawingHoleEntry[],
+  ox: number,
+  oy: number,
+  scale: number,
+  opts: {
+    minXBound: number;
+    maxXBound: number;
+    minYBound: number;
+    maxYBound: number;
+    topOffset?: number;
+    rightStartX?: number;
+  },
+): string {
+  const drawW = face.faceWidth * scale;
+  const drawH = face.faceHeight * scale;
+  const out: string[] = [];
+
+  // Unique X ordinate targets (left -> right): 0 + rect left/right edges + circle centers
+  // Track the furthest (bottom-most) screen Y so the witness line reaches every hole on that X
+  const uniqueXMap = new Map<string, { val: number; targetScreenY: number }>();
+  const addX = (val: number, targetScreenY: number) => {
+    const clamped = Math.max(0, Math.min(face.faceWidth, val));
+    const key = fmtMm(clamped);
+    const existing = uniqueXMap.get(key);
+    if (!existing) {
+      uniqueXMap.set(key, { val: clamped, targetScreenY });
+    } else if (targetScreenY > existing.targetScreenY) {
+      existing.targetScreenY = targetScreenY;
+    }
+  };
+  addX(0, oy);
+  for (const h of holesForFace) {
+    const cy = oy + (face.faceHeight - h.yFromBottom) * scale;
+    if ((h.category === 'plc' || h.category === 'rect') && h.width && h.height) {
+      const topEdgeY = cy - (h.height / 2) * scale;
+      addX(h.xFromLeft - h.width / 2, topEdgeY);
+      addX(h.xFromLeft + h.width / 2, topEdgeY);
+    } else {
+      addX(h.xFromLeft, cy);
+    }
+  }
+  const sortedX = Array.from(uniqueXMap.values()).sort((a, b) => a.val - b.val);
+  const rawPxX = sortedX.map((e) => ox + e.val * scale);
+  // Generous monospace width (6.5px/char for JetBrains Mono @ 9.5px) + 7px clearance between labels
+  const labelWidthsX = sortedX.map((e) => Math.max(10, fmtMm(e.val).length * 6.5));
+  const singleRow = spreadVariablePositions(rawPxX, labelWidthsX, 7.5, opts.minXBound, opts.maxXBound);
+
+  const topOff = opts.topOffset ?? 0;
+  const ordTopY0 = oy - 4 - topOff;
+  const ordTopKneeY = oy - 14 - topOff;
+  const ordTopLabelY = oy - 25 - topOff;
+
+  let placedPxX = singleRow.placed;
+  let tierY = sortedX.map(() => ordTopLabelY);
+
+  // If dense X ordinates cannot fit on a single row within bounds, stagger into 2 crisp horizontal tiers
+  if (singleRow.hasOverlap && sortedX.length >= 3) {
+    const evenIdx: number[] = [];
+    const oddIdx: number[] = [];
+    sortedX.forEach((_, i) => (i % 2 === 0 ? evenIdx.push(i) : oddIdx.push(i)));
+    const evenSpread = spreadVariablePositions(
+      evenIdx.map((i) => rawPxX[i]),
+      evenIdx.map((i) => labelWidthsX[i]),
+      7.5,
+      opts.minXBound,
+      opts.maxXBound,
+    );
+    const oddSpread = spreadVariablePositions(
+      oddIdx.map((i) => rawPxX[i]),
+      oddIdx.map((i) => labelWidthsX[i]),
+      7.5,
+      opts.minXBound,
+      opts.maxXBound,
+    );
+    placedPxX = new Array(sortedX.length);
+    tierY = new Array(sortedX.length);
+    evenIdx.forEach((origIdx, k) => {
+      placedPxX[origIdx] = evenSpread.placed[k];
+      tierY[origIdx] = ordTopLabelY;
+    });
+    oddIdx.forEach((origIdx, k) => {
+      placedPxX[origIdx] = oddSpread.placed[k];
+      tierY[origIdx] = ordTopLabelY - 12.5;
+    });
+  }
+
+  sortedX.forEach((entry, idx) => {
+    const rx = rawPxX[idx];
+    const px = placedPxX[idx];
+    const ly = tierY[idx];
+    // Extend thin witness line directly from the hole center / rect edge up to the ordinate line
+    if (entry.targetScreenY > ordTopY0) {
+      out.push(
+        `<line x1="${rx.toFixed(1)}" y1="${entry.targetScreenY.toFixed(1)}" x2="${rx.toFixed(1)}" y2="${ordTopY0.toFixed(1)}" stroke="#64748B" stroke-width="0.6" />`,
+      );
+    }
+    out.push(
+      `<polyline points="${rx.toFixed(1)},${ordTopY0.toFixed(1)} ${rx.toFixed(1)},${ordTopKneeY.toFixed(1)} ${px.toFixed(1)},${(ly + 3).toFixed(1)}" fill="none" stroke="#111827" stroke-width="0.75" />`,
+    );
+    out.push(
+      `<text x="${px.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" class="dim-text-sm">${fmtMm(entry.val)}</text>`,
+    );
+  });
+
+  // Unique Y ordinate targets (bottom -> top): 0 + rect bottom/top edges + circle centers
+  // Track the furthest (left-most) screen X so the witness line reaches every hole on that Y
+  const uniqueYMap = new Map<string, { val: number; targetScreenX: number }>();
+  const addY = (val: number, targetScreenX: number) => {
+    const clamped = Math.max(0, Math.min(face.faceHeight, val));
+    const key = fmtMm(clamped);
+    const existing = uniqueYMap.get(key);
+    if (!existing) {
+      uniqueYMap.set(key, { val: clamped, targetScreenX });
+    } else if (targetScreenX < existing.targetScreenX) {
+      existing.targetScreenX = targetScreenX;
+    }
+  };
+  addY(0, ox + drawW);
+  for (const h of holesForFace) {
+    const cx = ox + h.xFromLeft * scale;
+    if ((h.category === 'plc' || h.category === 'rect') && h.width && h.height) {
+      const rightEdgeX = cx + (h.width / 2) * scale;
+      addY(h.yFromBottom - h.height / 2, rightEdgeX);
+      addY(h.yFromBottom + h.height / 2, rightEdgeX);
+    } else {
+      addY(h.yFromBottom, cx);
+    }
+  }
+  // Sort top-to-bottom in SVG screen space (largest yFromBottom first)
+  const sortedY = Array.from(uniqueYMap.values()).sort((a, b) => b.val - a.val);
+  const rawPxY = sortedY.map((e) => oy + (face.faceHeight - e.val) * scale);
+  const placedPxY = spreadPositions(rawPxY, 14.5, opts.minYBound, opts.maxYBound);
+
+  const rightBaseX = opts.rightStartX ?? ox + drawW;
+  const ordRightX0 = rightBaseX + 4;
+  const ordRightKneeX = rightBaseX + 15;
+  const ordRightLabelX = rightBaseX + 26;
+  sortedY.forEach((entry, idx) => {
+    const ry = rawPxY[idx];
+    const py = placedPxY[idx];
+    // Extend thin witness line directly from the hole center / rect edge right to the ordinate line
+    if (entry.targetScreenX < ordRightX0) {
+      out.push(
+        `<line x1="${entry.targetScreenX.toFixed(1)}" y1="${ry.toFixed(1)}" x2="${ordRightX0.toFixed(1)}" y2="${ry.toFixed(1)}" stroke="#64748B" stroke-width="0.6" />`,
+      );
+    }
+    out.push(
+      `<polyline points="${ordRightX0.toFixed(1)},${ry.toFixed(1)} ${ordRightKneeX.toFixed(1)},${ry.toFixed(1)} ${(ordRightLabelX - 3).toFixed(1)},${py.toFixed(1)}" fill="none" stroke="#111827" stroke-width="0.75" />`,
+    );
+    out.push(
+      `<text x="${ordRightLabelX.toFixed(1)}" y="${(py + 3.2).toFixed(1)}" class="dim-text-sm">${fmtMm(entry.val)}</text>`,
+    );
+  });
+
+  return out.join('\n');
+}
+
+/**
+ * Renders Sheet 1: Clean Full-Width Third-Angle Orthographic Assembly (Top, Front, Right Side Views)
+ * with non-redundant Overall Cabinet Dimensions, Sheet Thickness, Bend Radius, and Edge-to-Hole/Cutout Ordinates.
  */
 function renderSheet1Overview(
   params: EnclosureParams,
@@ -846,17 +1429,13 @@ function renderSheet1Overview(
     Math.min(12, W * 0.12, H * 0.12, bodyD * 0.18),
   );
 
-  // Reserve right sidebar on Sheet 1 for General Fabrication Notes + Summary
-  const specBoxX = WORK_X + WORK_W - 318; // 836
-  const specBoxW = 304;
-
-  // Orthographic zone: x in [WORK_X + 16, specBoxX - 18], y in [WORK_Y + 14, TB_Y - 12]
-  const orthoLeft = WORK_X + 58;
-  const orthoRight = specBoxX - 42;
-  const orthoTop = WORK_Y + 46;
+  // Full-width orthographic workspace (no right sidebar boxes)
+  const orthoLeft = WORK_X + 76;
+  const orthoRight = WORK_X + WORK_W - 86;
+  const orthoTop = WORK_Y + 40;
   const orthoBottom = TB_Y - 46;
-  const viewGapX = 76;
-  const viewGapY = 66;
+  const viewGapX = 118;
+  const viewGapY = 84;
 
   const availW = orthoRight - orthoLeft - viewGapX;
   const availH = orthoBottom - orthoTop - viewGapY;
@@ -879,13 +1458,10 @@ function renderSheet1Overview(
   const originY = orthoTop + (orthoBottom - orthoTop - totalDrawH) / 2;
 
   // View coordinates (Third-Angle Projection):
-  // TOP VIEW: directly above FRONT VIEW
   const topX = originX;
   const topY = originY;
-  // FRONT VIEW: directly below TOP VIEW
   const frontX = originX;
   const frontY = originY + dw + viewGapY;
-  // RIGHT SIDE VIEW: directly to the right of FRONT VIEW
   const rightX = originX + fw + viewGapX;
   const rightY = frontY;
 
@@ -906,10 +1482,9 @@ function renderSheet1Overview(
   `);
 
   // ================= 1. TOP VIEW =================
-  // Top of Top-View = Rear door (-Z); Bottom of Top-View = Front face (+Z)
+  // Non-redundant: shows overall Depth (D) only (Width W is on Front; bodyD & doorT are on Right Side)
   const topBodyY = topY + doorPx + gapPx;
   body.push(`<g id="view-top">`);
-  // Rear door(s) at top edge
   if (layout.isDoubleDoor) {
     const halfDoorW = (fw - 2) / 2;
     body.push(
@@ -923,41 +1498,55 @@ function renderSheet1Overview(
       `<rect x="${topX.toFixed(1)}" y="${topY.toFixed(1)}" width="${fw.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
     );
   }
-  // 5-sided body outer contour
   body.push(
     `<rect x="${topX.toFixed(1)}" y="${topBodyY.toFixed(1)}" width="${fw.toFixed(1)}" height="${bodyPx.toFixed(1)}" rx="${rPx.toFixed(1)}" ry="${rPx.toFixed(1)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.8" />`,
   );
-  // Inner wall thickness hidden lines (dashed)
   body.push(
     `<polyline points="${(topX + tPx).toFixed(1)},${topBodyY.toFixed(1)} ${(topX + tPx).toFixed(1)},${(topBodyY + bodyPx - tPx).toFixed(1)} ${(topX + fw - tPx).toFixed(1)},${(topBodyY + bodyPx - tPx).toFixed(1)} ${(topX + fw - tPx).toFixed(1)},${topBodyY.toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
-  // Top face cutouts
-  body.push(renderFaceCutouts(layout.faces.top, topHoles, topX, topBodyY, s, true, false));
-  // Top View Dimensions
-  body.push(renderHDim(topX, topX + fw, topY, topY - 22, fmtMm(W)));
+  body.push(
+    renderFaceCutouts(layout.faces.top, topHoles, topX, topBodyY, s, false, true, {
+      minX: WORK_X + 8,
+      maxX: WORK_X + WORK_W - 8,
+      minY: WORK_Y + 8,
+      maxY: topY + dw - 4,
+      hasLeftVDim: true,
+    }),
+  );
   body.push(renderVDim(topY, topY + dw, topX, topX - 24, fmtMm(D)));
-  // Body depth + Door thickness breakdown on right of Top View
-  body.push(renderVDim(topBodyY, topBodyY + bodyPx, topX + fw, topX + fw + 22, fmtMm(bodyD)));
-  body.push(renderVDim(topY, topY + doorPx, topX + fw, topX + fw + 22, fmtMm(doorT)));
-  // View Title
   body.push(
     `<text x="${(topX + fw / 2).toFixed(1)}" y="${(topY + dw + 16).toFixed(1)}" text-anchor="middle" class="view-title">TOP VIEW</text>`,
   );
   body.push(`</g>`);
 
   // ================= 2. FRONT VIEW =================
+  // Non-redundant: shows overall Width (W), Height (H), thickness t + bend R, and Front cutout ordinates
   body.push(`<g id="view-front">`);
-  // Outer rounded cabinet contour
   body.push(
     `<rect x="${frontX.toFixed(1)}" y="${frontY.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" rx="${rPx.toFixed(1)}" ry="${rPx.toFixed(1)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.8" />`,
   );
-  // Inner wall thickness hidden lines (dashed)
   body.push(
     `<rect x="${(frontX + tPx).toFixed(1)}" y="${(frontY + tPx).toFixed(1)}" width="${(fw - 2 * tPx).toFixed(1)}" height="${(fh - 2 * tPx).toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
-  // Front face cutouts
-  body.push(renderFaceCutouts(layout.faces.front, frontHoles, frontX, frontY, s, true, false));
-  // Overall Front dimensions
+  if (frontHoles.length > 0) {
+    body.push(
+      renderFaceEdgeOrdinates(layout.faces.front, frontHoles, frontX, frontY, s, {
+        minXBound: WORK_X + 20,
+        maxXBound: rightX - 24,
+        minYBound: frontY - 8,
+        maxYBound: frontY + fh + 8,
+      }),
+    );
+  }
+  body.push(
+    renderFaceCutouts(layout.faces.front, frontHoles, frontX, frontY, s, false, true, {
+      minX: WORK_X + 8,
+      maxX: rightX - 20,
+      minY: frontY + 4,
+      maxY: frontY + fh - 4,
+      hasLeftVDim: true,
+    }),
+  );
   body.push(renderHDim(frontX, frontX + fw, frontY + fh, frontY + fh + 22, fmtMm(W)));
   body.push(renderVDim(frontY, frontY + fh, frontX, frontX - 24, fmtMm(H)));
   // Wall thickness & Bend radius leader callout at top-left of Front View
@@ -965,9 +1554,9 @@ function renderSheet1Overview(
   const callY = frontY + 12;
   body.push(`
     <g>
-      <polyline points="${callX.toFixed(1)},${callY.toFixed(1)} ${(frontX - 10).toFixed(1)},${(frontY - 12).toFixed(1)} ${(frontX - 52).toFixed(1)},${(frontY - 12).toFixed(1)}" fill="none" stroke="#1D4ED8" stroke-width="0.85" />
-      <circle cx="${callX.toFixed(1)}" cy="${callY.toFixed(1)}" r="1.8" fill="#1D4ED8" />
-      <text x="${(frontX - 54).toFixed(1)}" y="${(frontY - 15).toFixed(1)}" text-anchor="end" class="dim-text-sm">t=${fmtMm(t)} · R${fmtMm(effR)}</text>
+      <polyline points="${callX.toFixed(1)},${callY.toFixed(1)} ${(frontX - 10).toFixed(1)},${(frontY - 12).toFixed(1)} ${(frontX - 58).toFixed(1)},${(frontY - 12).toFixed(1)}" fill="none" stroke="#111827" stroke-width="0.85" />
+      <circle cx="${callX.toFixed(1)}" cy="${callY.toFixed(1)}" r="1.8" fill="#111827" />
+      <text x="${(frontX - 60).toFixed(1)}" y="${(frontY - 15).toFixed(1)}" text-anchor="end" class="dim-text-sm">t=${fmtMm(t)} mm · R${fmtMm(effR)}</text>
     </g>
   `);
   body.push(
@@ -976,137 +1565,44 @@ function renderSheet1Overview(
   body.push(`</g>`);
 
   // ================= 3. RIGHT SIDE VIEW =================
-  // Left edge = Front (+Z); Right edge = Rear Door (-Z)
+  // Non-redundant: shows Body Depth (bodyD) & Door Thickness (doorT) along bottom + Right cutout ordinates along top/right
   body.push(`<g id="view-right">`);
-  // Main 5-sided body
   body.push(
     `<rect x="${rightX.toFixed(1)}" y="${rightY.toFixed(1)}" width="${bodyPx.toFixed(1)}" height="${fh.toFixed(1)}" rx="${rPx.toFixed(1)}" ry="${rPx.toFixed(1)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.8" />`,
   );
-  // Inner cavity hidden lines (wall thickness t on front, top, bottom)
   body.push(
     `<polyline points="${(rightX + bodyPx).toFixed(1)},${(rightY + tPx).toFixed(1)} ${(rightX + tPx).toFixed(1)},${(rightY + tPx).toFixed(1)} ${(rightX + tPx).toFixed(1)},${(rightY + fh - tPx).toFixed(1)} ${(rightX + bodyPx).toFixed(1)},${(rightY + fh - tPx).toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
-  // Rear door on the right edge
   const rDoorX = rightX + bodyPx + gapPx;
   body.push(
     `<rect x="${rDoorX.toFixed(1)}" y="${rightY.toFixed(1)}" width="${doorPx.toFixed(1)}" height="${fh.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
   );
-  // Right face cutouts
-  body.push(renderFaceCutouts(layout.faces.right, rightHoles, rightX, rightY, s, true, false));
-  // Right Side Dimensions
-  body.push(renderHDim(rightX, rightX + dw, rightY + fh, rightY + fh + 22, fmtMm(D)));
-  body.push(renderHDim(rightX, rightX + bodyPx, rightY, rightY - 22, fmtMm(bodyD)));
-  body.push(renderHDim(rDoorX, rDoorX + doorPx, rightY, rightY - 22, fmtMm(doorT)));
-  body.push(renderVDim(rightY, rightY + fh, rightX + dw, rightX + dw + 24, fmtMm(H)));
+  if (rightHoles.length > 0) {
+    body.push(
+      renderFaceEdgeOrdinates(layout.faces.right, rightHoles, rightX, rightY, s, {
+        minXBound: rightX - 18,
+        maxXBound: WORK_X + WORK_W - 24,
+        minYBound: rightY - 8,
+        maxYBound: rightY + fh + 8,
+        topOffset: 0,
+        rightStartX: rightX + dw,
+      }),
+    );
+  }
+  body.push(
+    renderFaceCutouts(layout.faces.right, rightHoles, rightX, rightY, s, false, true, {
+      minX: frontX + fw + 54,
+      maxX: WORK_X + WORK_W - 12,
+      minY: rightY + 4,
+      maxY: rightY + fh - 4,
+      hasLeftVDim: false,
+    }),
+  );
+  body.push(renderHDim(rightX, rightX + bodyPx, rightY + fh, rightY + fh + 22, fmtMm(bodyD)));
+  body.push(renderHDim(rDoorX, rDoorX + doorPx, rightY + fh, rightY + fh + 22, fmtMm(doorT)));
   body.push(
     `<text x="${(rightX + dw / 2).toFixed(1)}" y="${(rightY + fh + 38).toFixed(1)}" text-anchor="middle" class="view-title">RIGHT SIDE VIEW</text>`,
   );
-  body.push(`</g>`);
-
-  // ================= 4. RIGHT PANEL: FABRICATION SPECS & FACE CUTOUT SUMMARY =================
-  const spY = WORK_Y + 14;
-  body.push(`<g id="fabrication-specs">`);
-  body.push(
-    `<rect x="${specBoxX}" y="${spY}" width="${specBoxW}" height="218" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />`,
-  );
-  body.push(
-    `<rect x="${specBoxX}" y="${spY}" width="${specBoxW}" height="22" fill="#F1F5F9" stroke="#111111" stroke-width="1.2" />`,
-  );
-  body.push(
-    `<text x="${specBoxX + 10}" y="${spY + 15}" class="tbl-head">CABINET SPECIFICATIONS</text>`,
-  );
-
-  const specRows: Array<[string, string]> = [
-    ['Overall Size (W×H×D)', `${fmtMm(W)} × ${fmtMm(H)} × ${fmtMm(D)} mm`],
-    ['Cabinet Body Depth', `${fmtMm(bodyD)} mm`],
-    ['Sheet Thickness (t)', `${fmtMm(t)} mm`],
-    ['Outer Bend Radius (R)', `R${fmtMm(effR)} mm`],
-    ['Rear Door Config', layout.isDoubleDoor ? 'Double Door (Center)' : 'Single Hinged Door'],
-    ['Rear Door Thickness', `${fmtMm(doorT)} mm (Gap ${fmtMm(doorGap)} mm)`],
-    ['Material', materialShort],
-    ['Approx. Weight', `${fmtWeightGrams(approxWeightGrams)} g (${layout.massKg.toFixed(2)} kg)`],
-    ['Total Cutouts / Holes', `${holes.length} features`],
-  ];
-
-  specRows.forEach(([k, v], idx) => {
-    const ry = spY + 22 + idx * 21.5;
-    if (idx > 0) {
-      body.push(
-        `<line x1="${specBoxX}" y1="${ry.toFixed(1)}" x2="${specBoxX + specBoxW}" y2="${ry.toFixed(1)}" stroke="#CBD5E1" stroke-width="0.7" />`,
-      );
-    }
-    body.push(`<text x="${specBoxX + 10}" y="${(ry + 14.5).toFixed(1)}" class="tb-tol">${escapeXml(k)}</text>`);
-    body.push(
-      `<text x="${specBoxX + specBoxW - 10}" y="${(ry + 14.5).toFixed(1)}" text-anchor="end" class="tbl-cell" font-weight="700">${escapeXml(v)}</text>`,
-    );
-  });
-
-  // Cutout Summary by Face table below Specs box
-  const sumY = spY + 232;
-  const sumRowH = 22;
-  const sumH = 24 + 5 * sumRowH + 26;
-  body.push(
-    `<rect x="${specBoxX}" y="${sumY}" width="${specBoxW}" height="${sumH}" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />`,
-  );
-  body.push(
-    `<rect x="${specBoxX}" y="${sumY}" width="${specBoxW}" height="24" fill="#F1F5F9" stroke="#111111" stroke-width="1.2" />`,
-  );
-  body.push(
-    `<text x="${specBoxX + 10}" y="${sumY + 16}" class="tbl-head">CUTOUT SUMMARY BY FACE</text>`,
-  );
-
-  CABINET_FACE_ORDER.forEach((face, idx) => {
-    const ry = sumY + 24 + idx * sumRowH;
-    const fHoles = holes.filter((h) => h.face === face);
-    const fDims = layout.faces[face];
-    if (idx > 0) {
-      body.push(
-        `<line x1="${specBoxX}" y1="${ry}" x2="${specBoxX + specBoxW}" y2="${ry}" stroke="#CBD5E1" stroke-width="0.7" />`,
-      );
-    }
-    body.push(
-      `<text x="${specBoxX + 10}" y="${ry + 15}" class="tbl-cell" font-weight="700">${FACE_TITLE[face]} (${FACE_CODE[face]})</text>`,
-    );
-    body.push(
-      `<text x="${specBoxX + 112}" y="${ry + 15}" class="tbl-cell">${fmtMm(fDims.faceWidth)}×${fmtMm(fDims.faceHeight)} mm</text>`,
-    );
-    body.push(
-      `<text x="${specBoxX + specBoxW - 10}" y="${ry + 15}" text-anchor="end" class="tbl-cell" fill="${fHoles.length > 0 ? '#1D4ED8' : '#64748B'}" font-weight="${fHoles.length > 0 ? '700' : '400'}">${fHoles.length > 0 ? `${fHoles.length} holes` : 'None'}</text>`,
-    );
-  });
-
-  const noteY = sumY + 24 + 5 * sumRowH;
-  body.push(
-    `<line x1="${specBoxX}" y1="${noteY}" x2="${specBoxX + specBoxW}" y2="${noteY}" stroke="#111111" stroke-width="1" />`,
-  );
-  body.push(
-    `<text x="${specBoxX + 10}" y="${noteY + 16}" class="tb-tol" fill="#1D4ED8">${escapeXml(totalSheets > 1 ? '→ See Sheet 2+ for hole coordinates & face details' : '→ No panel cutouts on this cabinet')}</text>`,
-  );
-
-  // Fabrication General Notes below Summary
-  const genY = sumY + sumH + 14;
-  const genH = TB_Y - genY - 12;
-  if (genH >= 70) {
-    body.push(
-      `<rect x="${specBoxX}" y="${genY}" width="${specBoxW}" height="${genH}" fill="#FFFFFF" stroke="#111111" stroke-width="1.2" />`,
-    );
-    body.push(
-      `<text x="${specBoxX + 10}" y="${genY + 16}" class="tbl-head">NOTES:</text>`,
-    );
-    const notes = [
-      '1. All dimensions in millimeters (mm).',
-      '2. Deburr all laser-cut edges & break sharp corners.',
-      `3. Sheet thickness t = ${fmtMm(t)} mm; outer bend R${fmtMm(effR)}.`,
-      '4. Hole coords measured from face bottom-left datum (0,0).',
-      '5. Third-angle orthographic projection (JIS / ASME).',
-    ];
-    notes.forEach((n, idx) => {
-      const ny = genY + 32 + idx * 14.5;
-      if (ny < genY + genH - 4) {
-        body.push(`<text x="${specBoxX + 10}" y="${ny.toFixed(1)}" class="tb-tol">${escapeXml(n)}</text>`);
-      }
-    });
-  }
   body.push(`</g>`);
 
   const svg = [
@@ -1123,11 +1619,10 @@ function renderSheet1Overview(
 
 /**
  * Renders an enlarged 2D dimensioned detail view for a single cabinet face with:
- * - Bottom-left Datum (0,0) symbol
- * - Exact X ordinate dimensions along top edge for EVERY hole/cutout (anti-overlap jogged leaders)
- * - Exact Y ordinate dimensions along right edge for EVERY hole/cutout (anti-overlap jogged leaders)
+ * - Exact X ordinate dimensions along top edge (0 -> circle centers & rect left/right edges)
+ * - Exact Y ordinate dimensions along right edge (0 -> circle centers & rect bottom/top edges)
  * - Overall face width & height + wall thickness t dashed line
- * - Cutout shapes, centerlines, tags, and size labels
+ * - Cutout shapes, centerlines, and size labels
  */
 function renderDimensionedFaceDetailPanel(
   faceId: CabinetFaceId,
@@ -1141,10 +1636,10 @@ function renderDimensionedFaceDetailPanel(
   boxH: number,
   sheetSize: DrawingSheetSize,
 ): { svg: string; scaleLabel: string } {
-  const padLeft = 56;
+  const padLeft = 64;
   const padRight = 84;
-  const padTop = 82;
-  const padBottom = 56;
+  const padTop = 86;
+  const padBottom = 52;
 
   const availW = Math.max(80, boxW - padLeft - padRight);
   const availH = Math.max(80, boxH - padTop - padBottom);
@@ -1160,15 +1655,25 @@ function renderDimensionedFaceDetailPanel(
 
   const out: string[] = [];
 
-  // Panel subtle border & clean two-line header (never collides horizontally)
+  // Panel subtle border & responsive two-line header (never overflows narrow 2/3-col cards)
+  const titleText =
+    boxW < 400
+      ? `${FACE_TITLE[faceId]} FACE (${FACE_CODE[faceId]}) — ${scaleInfo.label}`
+      : `${FACE_TITLE[faceId]} FACE DETAIL (${FACE_CODE[faceId]}) — SCALE ${scaleInfo.label}`;
+  const subtitleText =
+    boxW < 460
+      ? `t=${fmtMm(wallThickness)} mm · Datum (0,0): Bottom-Left (${FACE_DATUM_NOTE[faceId].short})`
+      : `t=${fmtMm(wallThickness)} mm · Datum (0,0) = Bottom-Left (${FACE_DATUM_NOTE[faceId].xAxis}, ${FACE_DATUM_NOTE[faceId].yAxis})`;
+  const subtitleFontSize = boxW < 460 ? '9.2' : '10';
+
   out.push(
     `<rect x="${boxX.toFixed(1)}" y="${boxY.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9" />`,
   );
   out.push(
-    `<text x="${(boxX + 10).toFixed(1)}" y="${(boxY + 16).toFixed(1)}" class="view-title">${FACE_TITLE[faceId]} FACE DETAIL (${FACE_CODE[faceId]}) — SCALE ${scaleInfo.label}</text>`,
+    `<text x="${(boxX + 10).toFixed(1)}" y="${(boxY + 16).toFixed(1)}" class="view-title">${escapeXml(titleText)}</text>`,
   );
   out.push(
-    `<text x="${(boxX + 10).toFixed(1)}" y="${(boxY + 29).toFixed(1)}" class="tb-tol" fill="#475569">${escapeXml(`t=${fmtMm(wallThickness)} mm · Datum (0,0) = Bottom-Left (${FACE_DATUM_NOTE[faceId].xAxis}, ${FACE_DATUM_NOTE[faceId].yAxis})`)}</text>`,
+    `<text x="${(boxX + 10).toFixed(1)}" y="${(boxY + 29).toFixed(1)}" font-family="Arial, Helvetica Neue, sans-serif" font-size="${subtitleFontSize}" fill="#475569">${escapeXml(subtitleText)}</text>`,
   );
 
   // Outer face outline
@@ -1180,75 +1685,30 @@ function renderDimensionedFaceDetailPanel(
     `<rect x="${(ox + tPx).toFixed(1)}" y="${(oy + tPx).toFixed(1)}" width="${Math.max(4, drawW - 2 * tPx).toFixed(1)}" height="${Math.max(4, drawH - 2 * tPx).toFixed(1)}" fill="none" stroke="#64748B" stroke-width="0.8" stroke-dasharray="4,2.5" />`,
   );
 
-  // Datum (0,0) triangle at bottom-left corner
-  const dx0 = ox;
-  const dy0 = oy + drawH;
+  // Edge-to-center (circles) and edge-to-edge (rects) ordinate dimensions rendered underneath cutouts & labels
   out.push(
-    `<polygon points="${dx0.toFixed(1)},${dy0.toFixed(1)} ${(dx0 - 6).toFixed(1)},${(dy0 + 9).toFixed(1)} ${(dx0 + 6).toFixed(1)},${(dy0 + 9).toFixed(1)}" fill="#1D4ED8" />`,
-  );
-  out.push(
-    `<text x="${(dx0 - 4).toFixed(1)}" y="${(dy0 + 21).toFixed(1)}" text-anchor="end" class="dim-text-sm">0,0</text>`,
+    renderFaceEdgeOrdinates(face, holesForFace, ox, oy, s, {
+      minXBound: boxX + 16,
+      maxXBound: boxX + boxW - 16,
+      minYBound: boxY + 38,
+      maxYBound: boxY + boxH - 14,
+    }),
   );
 
-  // Render cutouts with tags and size labels
-  out.push(renderFaceCutouts(face, holesForFace, ox, oy, s, true, true));
+  // Render cutouts with size labels on top of witness lines
+  out.push(
+    renderFaceCutouts(face, holesForFace, ox, oy, s, false, true, {
+      minX: boxX + 6,
+      maxX: boxX + boxW - 6,
+      minY: boxY + 36,
+      maxY: boxY + boxH - 28,
+      hasLeftVDim: true,
+    }),
+  );
 
   // Overall face width (bottom) & height (left)
   out.push(renderHDim(ox, ox + drawW, oy + drawH, oy + drawH + 24, fmtMm(face.faceWidth)));
   out.push(renderVDim(oy, oy + drawH, ox, ox - 24, fmtMm(face.faceHeight)));
-
-  // Deduplicated unique X coordinates (sorted ascending) for top ordinate dimensioning
-  const uniqueXMap = new Map<string, number>();
-  uniqueXMap.set('0', 0);
-  uniqueXMap.set(fmtMm(face.faceWidth), face.faceWidth);
-  for (const h of holesForFace) {
-    const key = fmtMm(h.xFromLeft);
-    if (!uniqueXMap.has(key)) uniqueXMap.set(key, h.xFromLeft);
-  }
-  const sortedX = Array.from(uniqueXMap.values()).sort((a, b) => a - b);
-  const rawPxX = sortedX.map((v) => ox + v * s);
-  const placedPxX = spreadPositions(rawPxX, 24, boxX + 20, boxX + boxW - 20);
-
-  const ordTopY0 = oy - 4;
-  const ordTopKneeY = oy - 16;
-  const ordTopLabelY = oy - 28;
-  sortedX.forEach((val, idx) => {
-    const rx = rawPxX[idx];
-    const px = placedPxX[idx];
-    out.push(
-      `<polyline points="${rx.toFixed(1)},${ordTopY0.toFixed(1)} ${rx.toFixed(1)},${ordTopKneeY.toFixed(1)} ${px.toFixed(1)},${(ordTopLabelY + 3).toFixed(1)}" fill="none" stroke="#1D4ED8" stroke-width="0.7" />`,
-    );
-    out.push(
-      `<text x="${px.toFixed(1)}" y="${ordTopLabelY.toFixed(1)}" text-anchor="middle" class="dim-text-sm">${fmtMm(val)}</text>`,
-    );
-  });
-
-  // Deduplicated unique Y coordinates (sorted ascending from bottom, SVG Y descending) for right ordinate dimensioning
-  const uniqueYMap = new Map<string, number>();
-  uniqueYMap.set('0', 0);
-  uniqueYMap.set(fmtMm(face.faceHeight), face.faceHeight);
-  for (const h of holesForFace) {
-    const key = fmtMm(h.yFromBottom);
-    if (!uniqueYMap.has(key)) uniqueYMap.set(key, h.yFromBottom);
-  }
-  // Sort top-to-bottom in SVG screen space (largest yFromBottom first)
-  const sortedY = Array.from(uniqueYMap.values()).sort((a, b) => b - a);
-  const rawPxY = sortedY.map((v) => oy + (face.faceHeight - v) * s);
-  const placedPxY = spreadPositions(rawPxY, 13.5, boxY + 28, boxY + boxH - 14);
-
-  const ordRightX0 = ox + drawW + 4;
-  const ordRightKneeX = ox + drawW + 16;
-  const ordRightLabelX = ox + drawW + 28;
-  sortedY.forEach((val, idx) => {
-    const ry = rawPxY[idx];
-    const py = placedPxY[idx];
-    out.push(
-      `<polyline points="${ordRightX0.toFixed(1)},${ry.toFixed(1)} ${ordRightKneeX.toFixed(1)},${ry.toFixed(1)} ${(ordRightLabelX - 3).toFixed(1)},${py.toFixed(1)}" fill="none" stroke="#1D4ED8" stroke-width="0.7" />`,
-    );
-    out.push(
-      `<text x="${ordRightLabelX.toFixed(1)}" y="${(py + 3.2).toFixed(1)}" class="dim-text-sm">${fmtMm(val)}</text>`,
-    );
-  });
 
   return { svg: `<g id="face-detail-${faceId}">${out.join('\n')}</g>`, scaleLabel: scaleInfo.label };
 }
@@ -1344,7 +1804,7 @@ function renderHoleScheduleTable(
       const cx1 = colBounds[cIdx + 1];
       const align = cols[cIdx].align;
       const tx = align === 'end' ? cx1 - 6 : cx0 + 6;
-      const extraFill = cIdx === 0 ? ' fill="#B91C1C" font-weight="700"' : '';
+      const extraFill = cIdx === 0 ? ' fill="#111827" font-weight="700"' : '';
       out.push(
         `<text x="${tx.toFixed(1)}" y="${(ry + rowH - 5.5).toFixed(1)}" text-anchor="${align}" class="tbl-cell"${extraFill}>${escapeXml(val)}</text>`,
       );
