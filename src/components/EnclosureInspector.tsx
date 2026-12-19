@@ -121,8 +121,15 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
     });
   };
 
-  const addEquipmentToFace = (face: CabinetFaceId, type: FaceEquipmentType) => {
-    const rawItem = createDefaultEquipmentItem(type, face);
+  const addEquipmentToFace = (
+    face: CabinetFaceId,
+    type: FaceEquipmentType,
+    presetOverride?: Partial<FaceEquipmentItem>,
+  ) => {
+    const rawItem = {
+      ...createDefaultEquipmentItem(type, face),
+      ...(presetOverride ?? {}),
+    } as FaceEquipmentItem;
     const nextItem = fitAndPlaceEquipmentOnFace(params, rawItem, face);
     patch({ equipment: [...params.equipment, nextItem] });
     setCollapsedIds((prev) => ({ ...prev, [nextItem.id]: false }));
@@ -279,9 +286,6 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                   onClick={() => {
                     const nextAngle = isDoorOpen ? 0 : 105;
                     onDoorAngleChange(nextAngle);
-                    if (nextAngle > 0) {
-                      onFocusFaceCamera('rear');
-                    }
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     isDoorOpen
@@ -542,25 +546,31 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
-                  { type: 'plc', testId: 'add-plc-btn', label: t.addPlcBtn },
-                  { type: 'rect', testId: 'add-rect-btn', label: t.addRectBtn },
-                  { type: 'fan', testId: 'add-fan-btn', label: t.addFanBtn },
-                  { type: 'switch', testId: 'add-switch-btn', label: t.addSwitchBtn },
-                  { type: 'cable', testId: 'add-cable-btn', label: t.addCableBtn },
-                ] as const
-              ).map(({ type, testId, label }) => {
+                  { type: 'plc' as const, testId: 'add-plc-btn', label: t.addPlcBtn },
+                  { type: 'rect' as const, testId: 'add-rect-btn', label: t.addRectBtn },
+                  { type: 'fan' as const, testId: 'add-fan-btn', label: t.addFanBtn },
+                  {
+                    type: 'fan' as const,
+                    testId: 'add-air-filter-btn',
+                    label: t.addAirFilterBtn,
+                    override: { filterStyle: 'air_filter_only' as const },
+                  },
+                  { type: 'switch' as const, testId: 'add-switch-btn', label: t.addSwitchBtn },
+                  { type: 'cable' as const, testId: 'add-cable-btn', label: t.addCableBtn },
+                ]
+              ).map(({ type, testId, label, override }) => {
                 const isRearDisabled = activeTab === 'rear' && !rearDoorCfg.hasDoor;
                 return (
                   <button
-                    key={type}
+                    key={testId}
                     type="button"
                     data-testid={testId}
                     disabled={isRearDisabled}
-                    onClick={() => addEquipmentToFace(activeTab, type)}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12.5px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[#151922] transition-colors whitespace-nowrap"
+                    onClick={() => addEquipmentToFace(activeTab, type, override)}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#151922] px-2 py-2 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] hover:border-black/20 dark:hover:border-white/25 hover:bg-[#F7F8FA] dark:hover:bg-[#1C212D] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-[#151922] transition-colors whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3B5] shrink-0" />
-                    <span>{label}</span>
+                    <span className="truncate">{label}</span>
                   </button>
                 );
               })}
@@ -598,9 +608,15 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                     : item.type === 'rect'
                       ? t.equipTypeRect
                       : item.type === 'fan'
-                        ? t.equipTypeFan
+                        ? item.filterStyle === 'air_filter_only'
+                          ? t.equipTypeAirFilter
+                          : t.equipTypeFan
                         : item.type === 'switch'
-                          ? t.equipTypeSwitch
+                          ? item.switchStyle === 'selector'
+                            ? t.switchStyleSelector
+                            : item.switchStyle === 'emergency'
+                              ? t.switchStyleEmergency
+                              : t.equipTypeSwitch
                           : t.equipTypeCable;
 
                 const subtitle =

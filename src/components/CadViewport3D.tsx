@@ -8,6 +8,7 @@ import {
   Cpu,
   DoorClosed,
   DoorOpen,
+  Move,
   RotateCcw,
   Ruler,
 } from 'lucide-react';
@@ -16,6 +17,13 @@ import {
   buildOrganizerBoxGroup,
   disposeObject3D,
 } from '../cad/geometryBuilder';
+import {
+  buildManualEditGizmos,
+  computeDraggedEquipmentOffsets,
+  computeResizedEnclosureParams,
+  disposeManualEditGizmos,
+  type ManualDragMeta,
+} from '../cad/manualEditGizmos';
 import { resolveRearDoorConfig } from '../cad/validation';
 import type {
   CameraPreset,
@@ -49,6 +57,9 @@ interface CadViewport3DProps {
   onTogglePreviewHardware: () => void;
   doorAngleDeg: number; // 0..115 degrees
   onDoorAngleChange: (deg: number) => void;
+  manualEditMode?: boolean;
+  onToggleManualEdit?: () => void;
+  onUpdateEnclosureParams?: (next: EnclosureParams) => void;
   focusCameraRequest?: { preset: CameraPreset; seq: number } | null;
   summaryText: string;
   issueCount: number;
@@ -252,6 +263,9 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
   onTogglePreviewHardware,
   doorAngleDeg,
   onDoorAngleChange,
+  manualEditMode = false,
+  onToggleManualEdit,
+  onUpdateEnclosureParams,
   focusCameraRequest,
   summaryText,
   issueCount,
@@ -272,6 +286,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
   }, []);
   const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset | null>('iso');
   const [webglError, setWebglError] = useState(false);
+  const [dragHud, setDragHud] = useState<string | null>(null);
 
   const cameraPresets: Array<{ id: CameraPreset; label: string; testId: string }> = [
     { id: 'iso', label: t.camIso, testId: 'cam-iso' },
@@ -291,6 +306,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
   const sceneApiRef = useRef<{
     rebuildModel: () => void;
     rebuildGuides: () => void;
+    rebuildManualGizmos: () => void;
     applyDisplayMode: (mode: DisplayMode) => void;
     applyTheme: (nextTheme: ThemeMode) => void;
     setCameraPreset: (preset: CameraPreset) => void;
@@ -307,6 +323,8 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     showDimensions,
     showPreviewHardware,
     doorAngleDeg,
+    manualEditMode,
+    onUpdateEnclosureParams,
   });
   latestPropsRef.current = {
     theme,
@@ -318,6 +336,8 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     showDimensions,
     showPreviewHardware,
     doorAngleDeg,
+    manualEditMode,
+    onUpdateEnclosureParams,
   };
 
   const syncedPropsRef = useRef<
@@ -725,6 +745,249 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       requestRender();
     };
 
+    let activeManualGroup: THREE.Group | null = null;
+    let manualInteractiveMeshes: THREE.Mesh[] = [];
+    let hoveredManualKey: string | null = null;
+
+    type ActiveDragSession =
+      | {
+          kind: 'equipment';
+          pointerId: number;
+          meta: Extract<ManualDragMeta, { kind: 'equipment' }>;
+          dragPlane: THREE.Plane;
+          startHitMm: THREE.Vector3;
+          initialOffsetX: number;
+          initialOffsetY: number;
+          lastAppliedX: number;
+          lastAppliedY: number;
+        }
+      | {
+          kind: 'resize';
+          pointerId: number;
+          meta: Extract<ManualDragMeta, { kind: 'resize' }>;
+          dragPlane: THREE.Plane;
+          startAlongMm: number;
+          anchorParams: EnclosureParams;
+          lastDimVal: number;
+        };
+
+    let activeDrag: ActiveDragSession | null = null;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const rayPlaneHitWorld = new THREE.Vector3();
+
+    const rebuildManualGizmos = () => {
+      const p = latestPropsRef.current;
+      if (activeManualGroup) {
+        scene.remove(activeManualGroup);
+        disposeManualEditGizmos(activeManualGroup);
+        activeManualGroup = null;
+        manualInteractiveMeshes = [];
+      }
+      if (!p.manualEditMode || p.modelType !== 'electrical_enclosure') {
+        requestRender();
+        return;
+      }
+      const activeKey = activeDrag?.meta.handleKey ?? hoveredManualKey;
+      const built = buildManualEditGizmos(p.enclosureParams, activeKey);
+      built.group.scale.setScalar(MM_TO_WORLD);
+      activeManualGroup = built.group;
+      manualInteractiveMeshes = built.interactiveMeshes;
+      scene.add(activeManualGroup);
+      requestRender();
+    };
+
+    const setPointerRay = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+    };
+
+    const pickManualMeta = (e: PointerEvent): ManualDragMeta | null => {
+      if (manualInteractiveMeshes.length === 0) return null;
+      setPointerRay(e);
+      const hits = raycaster.intersectObjects(manualInteractiveMeshes, false);
+      for (const hit of hits) {
+        const meta = hit.object.userData.manualDrag as ManualDragMeta | undefined;
+        if (meta) return meta;
+      }
+      return null;
+    };
+
+    const onCanvasPointerDown = (e: PointerEvent) => {
+      const p = latestPropsRef.current;
+      if (e.button !== 0 || !p.manualEditMode || p.modelType !== 'electrical_enclosure') return;
+      const meta = pickManualMeta(e);
+      if (!meta) return;
+
+      e.stopPropagation();
+      e.preventDefault();
+      controls.enabled = false;
+      try {
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failures in synthetic environments
+      }
+      renderer.domElement.style.cursor = 'grabbing';
+
+      if (meta.kind === 'equipment') {
+        const item = p.enclosureParams.equipment.find((it) => it.id === meta.equipmentId);
+        if (!item) {
+          controls.enabled = true;
+          return;
+        }
+        const planeOriginWorld = meta.originMm.clone().multiplyScalar(MM_TO_WORLD);
+        const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+          meta.nAxis,
+          planeOriginWorld,
+        );
+        if (!raycaster.ray.intersectPlane(dragPlane, rayPlaneHitWorld)) {
+          controls.enabled = true;
+          return;
+        }
+        const startHitMm = rayPlaneHitWorld.clone().divideScalar(MM_TO_WORLD);
+        activeDrag = {
+          kind: 'equipment',
+          pointerId: e.pointerId,
+          meta,
+          dragPlane,
+          startHitMm,
+          initialOffsetX: item.offsetX,
+          initialOffsetY: item.offsetY,
+          lastAppliedX: item.offsetX,
+          lastAppliedY: item.offsetY,
+        };
+        setDragHud(`${meta.label} · X: ${item.offsetX} mm, Y: ${item.offsetY} mm`);
+      } else {
+        // Build a view-facing plane containing meta.axisDir through anchorWorld
+        const camDir = new THREE.Vector3();
+        camera.getWorldDirection(camDir);
+        const perp = new THREE.Vector3().crossVectors(meta.axisDir, camDir);
+        let planeNormal = new THREE.Vector3().crossVectors(perp, meta.axisDir);
+        if (planeNormal.lengthSq() < 1e-6) {
+          planeNormal = camDir.clone();
+        }
+        planeNormal.normalize();
+        const anchorWorld = meta.anchorMm.clone().multiplyScalar(MM_TO_WORLD);
+        const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+          planeNormal,
+          anchorWorld,
+        );
+        if (!raycaster.ray.intersectPlane(dragPlane, rayPlaneHitWorld)) {
+          controls.enabled = true;
+          return;
+        }
+        const startAlongMm = rayPlaneHitWorld.clone().divideScalar(MM_TO_WORLD).dot(meta.axisDir);
+        const curDim =
+          meta.axis === 'width'
+            ? p.enclosureParams.width
+            : meta.axis === 'height'
+              ? p.enclosureParams.height
+              : p.enclosureParams.depth;
+        activeDrag = {
+          kind: 'resize',
+          pointerId: e.pointerId,
+          meta,
+          dragPlane,
+          startAlongMm,
+          anchorParams: {
+            ...p.enclosureParams,
+            equipment: p.enclosureParams.equipment.map((it) => ({ ...it })),
+          },
+          lastDimVal: curDim,
+        };
+        setDragHud(`${meta.label}: ${curDim} mm`);
+      }
+
+      rebuildManualGizmos();
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent) => {
+      const p = latestPropsRef.current;
+      if (!p.manualEditMode || p.modelType !== 'electrical_enclosure') {
+        if (renderer.domElement.style.cursor) renderer.domElement.style.cursor = '';
+        return;
+      }
+
+      if (activeDrag) {
+        setPointerRay(e);
+        if (!raycaster.ray.intersectPlane(activeDrag.dragPlane, rayPlaneHitWorld)) return;
+        const curHitMm = rayPlaneHitWorld.clone().divideScalar(MM_TO_WORLD);
+
+        if (activeDrag.kind === 'equipment') {
+          const { offsetX, offsetY } = computeDraggedEquipmentOffsets(
+            activeDrag.meta,
+            activeDrag.startHitMm,
+            curHitMm,
+            activeDrag.initialOffsetX,
+            activeDrag.initialOffsetY,
+          );
+          if (offsetX !== activeDrag.lastAppliedX || offsetY !== activeDrag.lastAppliedY) {
+            activeDrag.lastAppliedX = offsetX;
+            activeDrag.lastAppliedY = offsetY;
+            const targetEquipId = activeDrag.meta.equipmentId;
+            setDragHud(`${activeDrag.meta.label} · X: ${offsetX} mm, Y: ${offsetY} mm`);
+            p.onUpdateEnclosureParams?.({
+              ...p.enclosureParams,
+              equipment: p.enclosureParams.equipment.map((it) =>
+                it.id === targetEquipId ? { ...it, offsetX, offsetY } : it,
+              ),
+            });
+          }
+        } else {
+          const curAlongMm = curHitMm.dot(activeDrag.meta.axisDir);
+          const deltaMm = curAlongMm - activeDrag.startAlongMm;
+          const nextParams = computeResizedEnclosureParams(
+            activeDrag.anchorParams,
+            activeDrag.meta.axis,
+            deltaMm,
+          );
+          const nextVal =
+            activeDrag.meta.axis === 'width'
+              ? nextParams.width
+              : activeDrag.meta.axis === 'height'
+                ? nextParams.height
+                : nextParams.depth;
+          if (nextVal !== activeDrag.lastDimVal) {
+            activeDrag.lastDimVal = nextVal;
+            setDragHud(`${activeDrag.meta.label}: ${nextVal} mm`);
+            p.onUpdateEnclosureParams?.(nextParams);
+          }
+        }
+        return;
+      }
+
+      // Hover feedback when not dragging
+      const hoverMeta = pickManualMeta(e);
+      const nextKey = hoverMeta?.handleKey ?? null;
+      renderer.domElement.style.cursor = nextKey ? 'grab' : '';
+      if (nextKey !== hoveredManualKey) {
+        hoveredManualKey = nextKey;
+        rebuildManualGizmos();
+      }
+    };
+
+    const endManualDrag = () => {
+      if (!activeDrag) return;
+      const pid = activeDrag.pointerId;
+      activeDrag = null;
+      controls.enabled = true;
+      renderer.domElement.style.cursor = hoveredManualKey ? 'grab' : '';
+      try {
+        renderer.domElement.releasePointerCapture(pid);
+      } catch {
+        // Ignore if not captured
+      }
+      setDragHud(null);
+      rebuildManualGizmos();
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+    renderer.domElement.addEventListener('pointermove', onCanvasPointerMove);
+    window.addEventListener('pointerup', endManualDrag);
+    window.addEventListener('pointercancel', endManualDrag);
+
     const rebuildModel = () => {
       const p = latestPropsRef.current;
       if (activeModelGroup) {
@@ -767,6 +1030,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       contactShadowMesh.scale.set(footRadius, footRadius, 1);
 
       rebuildGuides();
+      rebuildManualGizmos();
       applyDisplayMode(p.displayMode);
       requestRender();
     };
@@ -774,6 +1038,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     sceneApiRef.current = {
       rebuildModel,
       rebuildGuides,
+      rebuildManualGizmos,
       applyDisplayMode,
       applyTheme,
       setCameraPreset: computePresetCamera,
@@ -817,6 +1082,10 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       cancelAnimationFrame(rafId);
       clearTimeout(timerId);
       resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown, { capture: true });
+      renderer.domElement.removeEventListener('pointermove', onCanvasPointerMove);
+      window.removeEventListener('pointerup', endManualDrag);
+      window.removeEventListener('pointercancel', endManualDrag);
       controls.removeEventListener('start', onControlsStart);
       controls.removeEventListener('change', onControlsChange);
       controls.dispose();
@@ -824,6 +1093,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (activeModelGroup) disposeObject3D(activeModelGroup);
       if (activeGuidesGroup) disposeGuidesGroup(activeGuidesGroup);
+      if (activeManualGroup) disposeManualEditGizmos(activeManualGroup);
       floorGeo.dispose();
       floorMat.dispose();
       contactShadowGeo.dispose();
@@ -899,6 +1169,13 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
   }, [doorAngleDeg]);
 
   useEffect(() => {
+    const synced = syncedPropsRef.current;
+    if (!synced || synced.manualEditMode === manualEditMode) return;
+    synced.manualEditMode = manualEditMode;
+    sceneApiRef.current?.rebuildManualGizmos();
+  }, [manualEditMode]);
+
+  useEffect(() => {
     if (!focusCameraRequest) return;
     setActiveCameraPreset(focusCameraRequest.preset);
     sceneApiRef.current?.setCameraPreset(focusCameraRequest.preset);
@@ -914,10 +1191,6 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
   const handleToggleDoor = () => {
     const nextAngle = isDoorOpen ? 0 : 105;
     onDoorAngleChange(nextAngle);
-    if (nextAngle > 0 && activeCameraPreset !== 'rear') {
-      setActiveCameraPreset('rear');
-      sceneApiRef.current?.setCameraPreset('rear');
-    }
   };
 
   const rearDoorCfg = resolveRearDoorConfig(enclosureParams);
@@ -936,6 +1209,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
       data-show-dimensions={showDimensions ? 'true' : 'false'}
       data-door-angle={Math.round(doorAngleDeg)}
       data-double-door={isDoubleDoor ? 'true' : 'false'}
+      data-manual-edit={manualEditMode ? 'true' : 'false'}
     >
       {/* Dedicated WebGL Mount Container */}
       <div ref={mountRef} className="absolute inset-0" />
@@ -952,8 +1226,8 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         </div>
       )}
 
-      {/* Whisper-Quiet Floating Top-Left Technical Readout */}
-      <div className="pointer-events-none absolute top-3.5 left-3.5 sm:top-5 sm:left-5 z-10 max-w-[calc(100%-2rem)]">
+      {/* Whisper-Quiet Floating Top-Left Technical Readout + Stacked Manual Edit Banner */}
+      <div className="pointer-events-none absolute top-3.5 left-3.5 sm:top-5 sm:left-5 z-10 max-w-[calc(100%-2rem)] flex flex-col items-start gap-2">
         <div className="bg-white/75 dark:bg-[#11141B]/75 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] rounded-xl px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-[13.5px] text-[#6B7280] dark:text-[#8E96A8]">
             <span className="font-medium text-[#14171F] dark:text-[#F3F4F6]">
@@ -984,6 +1258,31 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
             {t.orbitHint}
           </p>
         </div>
+
+        {manualEditMode && modelType === 'electrical_enclosure' && (
+          <div
+            data-testid="manual-edit-banner"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-[#1D5CE5]/35 bg-[#1D5CE5]/95 text-white px-3 py-1.5 text-xs shadow-lg backdrop-blur-md"
+          >
+            <Move className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-medium leading-snug">
+              {dragHud ? (
+                <span className="font-mono-num">{dragHud}</span>
+              ) : (
+                t.manualEditActiveHint
+              )}
+            </span>
+            {onToggleManualEdit && (
+              <button
+                type="button"
+                onClick={onToggleManualEdit}
+                className="ml-1 rounded-md bg-white/20 hover:bg-white/30 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+              >
+                {t.manualEditDoneBtn}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Collapsible Frosted Shapr3D-Style Bottom Control Dock */}
@@ -1153,6 +1452,23 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
                     <Cpu className="w-3.5 h-3.5" />
                     <span>{t.previewHardware}</span>
                   </button>
+
+                  {onToggleManualEdit && (
+                    <button
+                      type="button"
+                      data-testid="toggle-manual-edit"
+                      onClick={onToggleManualEdit}
+                      aria-pressed={manualEditMode}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        manualEditMode
+                          ? 'bg-[#1D5CE5] text-white shadow-xs'
+                          : 'text-[#6B7280] dark:text-[#8E96A8] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <Move className="w-3.5 h-3.5" />
+                      <span>{t.manualEditBtn}</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>

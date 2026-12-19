@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
   Download,
   FileCode2,
   Image as ImageIcon,
@@ -22,6 +25,7 @@ import type {
   MaterialFinishId,
 } from '../cad/types';
 import type { Language, Translations } from '../i18n/translations';
+import { useDownloadGuard } from '../hooks/useDownloadGuard';
 
 interface DrawingPreviewModalProps {
   isOpen: boolean;
@@ -112,6 +116,23 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
+  const downloadGuard = useDownloadGuard(t);
+  const { disarm: disarmDownload } = downloadGuard;
+
+  const activeSheet = drawingDoc.sheets[activeSheetIdx] ?? drawingDoc.sheets[0];
+  const drawingSignature = useMemo(
+    () =>
+      JSON.stringify({
+        sheet: activeSheet?.sheetNumber ?? 1,
+        svg: activeSheet?.svg ?? '',
+      }),
+    [activeSheet?.sheetNumber, activeSheet?.svg],
+  );
+
+  useEffect(() => {
+    disarmDownload();
+  }, [drawingSignature, isOpen, disarmDownload]);
+
   useEffect(() => {
     if (!exportStatus) return;
     const id = window.setTimeout(() => setExportStatus(null), 3500);
@@ -120,7 +141,6 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeSheet = drawingDoc.sheets[activeSheetIdx] ?? drawingDoc.sheets[0];
   const materialShort = MATERIAL_FINISHES[materialId]?.shortLabel ?? materialId.toUpperCase();
 
   const updateField = <K extends keyof DrawingTitleBlockMeta>(
@@ -131,54 +151,73 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
   };
 
   const safeDrawingNo = sanitizeFilenamePart(meta.drawingNumber, 'Draw1');
+  const sheetSuffix = drawingDoc.sheets.length > 1 ? `_S${activeSheet.sheetNumber}` : '';
+  const svgFilename = `${exportBaseName}_${safeDrawingNo}${sheetSuffix}.svg`;
+  const pngFilename = `${exportBaseName}_${safeDrawingNo}${sheetSuffix}.png`;
+
+  const svgDownloadedCount = downloadGuard.getRecord('drawing-svg', drawingSignature)?.count ?? 0;
+  const pngDownloadedCount = downloadGuard.getRecord('drawing-png', drawingSignature)?.count ?? 0;
 
   const handleDownloadSvg = () => {
-    const suffix =
-      drawingDoc.sheets.length > 1 ? `_S${activeSheet.sheetNumber}` : '';
-    const filename = `${exportBaseName}_${safeDrawingNo}${suffix}.svg`;
-    const blob = new Blob([activeSheet.svg], { type: 'image/svg+xml;charset=utf-8' });
-    downloadBlob(blob, filename);
-    setExportStatus(`${t.exportSuccessPrefix} ${filename}`);
+    void downloadGuard.triggerGuardedDownload({
+      buttonId: 'drawing-svg',
+      format: 'drawing-svg',
+      signature: drawingSignature,
+      label: 'SVG',
+      filename: svgFilename,
+      onExecute: () => {
+        const blob = new Blob([activeSheet.svg], { type: 'image/svg+xml;charset=utf-8' });
+        downloadBlob(blob, svgFilename);
+        return true;
+      },
+    });
   };
 
-  const handleDownloadPng = async () => {
-    try {
-      const svgBlob = new Blob([activeSheet.svg], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      img.decoding = 'async';
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('Failed to rasterize SVG drawing'));
-        img.src = url;
-      });
+  const handleDownloadPng = () => {
+    void downloadGuard.triggerGuardedDownload({
+      buttonId: 'drawing-png',
+      format: 'drawing-png',
+      signature: drawingSignature,
+      label: 'PNG',
+      filename: pngFilename,
+      onExecute: async () => {
+        try {
+          const svgBlob = new Blob([activeSheet.svg], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(svgBlob);
+          const img = new Image();
+          img.decoding = 'async';
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error('Failed to rasterize SVG drawing'));
+            img.src = url;
+          });
 
-      const scaleFactor = 3; // 3564 x 2520 (~305 DPI on A4)
-      const canvas = document.createElement('canvas');
-      canvas.width = 1188 * scaleFactor;
-      canvas.height = 840 * scaleFactor;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
+          const scaleFactor = 3; // 3564 x 2520 (~305 DPI on A4)
+          const canvas = document.createElement('canvas');
+          canvas.width = 1188 * scaleFactor;
+          canvas.height = 840 * scaleFactor;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(url);
+            return false;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
 
-      const pngBlob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/png'),
-      );
-      if (!pngBlob) return;
-      const suffix =
-        drawingDoc.sheets.length > 1 ? `_S${activeSheet.sheetNumber}` : '';
-      const filename = `${exportBaseName}_${safeDrawingNo}${suffix}.png`;
-      downloadBlob(pngBlob, filename);
-      setExportStatus(`${t.exportSuccessPrefix} ${filename}`);
-    } catch {
-      setExportStatus(t.exportErrorPrefix);
-    }
+          const pngBlob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/png'),
+          );
+          if (!pngBlob) return false;
+          downloadBlob(pngBlob, pngFilename);
+          return true;
+        } catch {
+          setExportStatus(t.exportErrorPrefix);
+          return false;
+        }
+      },
+    });
   };
 
   const handlePrintPdf = () => {
@@ -354,25 +393,63 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
               <span className="hidden xl:inline">{t.drawingTitleBlockBtn}</span>
             </button>
 
-            <button
-              type="button"
-              data-testid="drawing-export-svg-btn"
-              onClick={handleDownloadSvg}
-              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
-            >
-              <FileCode2 className="w-3.5 h-3.5" />
-              <span>SVG</span>
-            </button>
+            {(() => {
+              const svgArmed = downloadGuard.armedButtonId === 'drawing-svg';
+              const pngArmed = downloadGuard.armedButtonId === 'drawing-png';
+              const btnTone = (armed: boolean, count: number) =>
+                armed
+                  ? count > 0
+                    ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white'
+                    : 'border-[#1D5CE5] bg-[#1D5CE5] hover:bg-[#174BC2] text-white'
+                  : 'border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] text-[#14171F] dark:text-[#ECEFF4]';
+              return (
+                <>
+                  <button
+                    type="button"
+                    data-testid="drawing-export-svg-btn"
+                    data-confirm-armed={svgArmed ? 'true' : 'false'}
+                    data-downloaded-count={svgDownloadedCount}
+                    onClick={handleDownloadSvg}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap ${btnTone(svgArmed, svgDownloadedCount)}`}
+                  >
+                    {svgDownloadedCount > 0 && !svgArmed ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <FileCode2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {svgArmed
+                        ? svgDownloadedCount > 0
+                          ? t.alreadyDownloadedShort
+                          : `${t.confirmDownloadPrefix} SVG`
+                        : 'SVG'}
+                    </span>
+                  </button>
 
-            <button
-              type="button"
-              data-testid="drawing-export-png-btn"
-              onClick={handleDownloadPng}
-              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>PNG</span>
-            </button>
+                  <button
+                    type="button"
+                    data-testid="drawing-export-png-btn"
+                    data-confirm-armed={pngArmed ? 'true' : 'false'}
+                    data-downloaded-count={pngDownloadedCount}
+                    onClick={handleDownloadPng}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap ${btnTone(pngArmed, pngDownloadedCount)}`}
+                  >
+                    {pngDownloadedCount > 0 && !pngArmed ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <ImageIcon className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {pngArmed
+                        ? pngDownloadedCount > 0
+                          ? t.alreadyDownloadedShort
+                          : `${t.confirmDownloadPrefix} PNG`
+                        : 'PNG'}
+                    </span>
+                  </button>
+                </>
+              );
+            })()}
 
             <button
               type="button"
@@ -405,7 +482,38 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
               zoomPct === 'fit' ? 'overflow-hidden' : 'overflow-auto'
             }`}
           >
-            {exportStatus && (
+            {downloadGuard.toast && (
+              <div
+                role="status"
+                data-testid="drawing-download-toast"
+                data-tone={downloadGuard.toast.tone}
+                className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] sm:max-w-lg inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg backdrop-blur-md ${
+                  downloadGuard.toast.tone === 'warning'
+                    ? 'border-amber-500/40 bg-amber-950/92 text-amber-100'
+                    : downloadGuard.toast.tone === 'success'
+                      ? 'border-emerald-500/40 bg-emerald-950/92 text-emerald-100'
+                      : 'border-white/15 bg-[#14171F]/95 text-white'
+                }`}
+              >
+                {downloadGuard.toast.tone === 'warning' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                ) : downloadGuard.toast.tone === 'success' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+                )}
+                <span>{downloadGuard.toast.message}</span>
+                <button
+                  type="button"
+                  onClick={downloadGuard.dismissToast}
+                  aria-label="Dismiss notification"
+                  className="p-0.5 rounded hover:bg-white/10 opacity-75 hover:opacity-100 shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+            {exportStatus && !downloadGuard.toast && (
               <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-1.5 rounded-lg bg-[#14171F] text-white px-3.5 py-2 text-xs font-medium shadow-lg">
                 <Download className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{exportStatus}</span>

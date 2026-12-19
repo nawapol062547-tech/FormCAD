@@ -36,8 +36,15 @@ import {
   extractSolidBodies,
   extractTriangleMeshData,
 } from './geometryBuilder';
-import { generateEnclosureDrawing } from './enclosureDrawing';
-import { generateBinarySTL, generateStepAP214 } from './exporters';
+import { createDefaultDrawingMeta, generateEnclosureDrawing } from './enclosureDrawing';
+import { buildExportBaseName, generateBinarySTL, generateStepAP214 } from './exporters';
+import {
+  buildManualEditGizmos,
+  computeDraggedEquipmentOffsets,
+  computeResizedEnclosureParams,
+  disposeManualEditGizmos,
+  type EquipmentDragMeta,
+} from './manualEditGizmos';
 import type {
   EnclosureParams,
   FanFaceEquipment,
@@ -356,12 +363,12 @@ test('single-door enclosure (<=500mm) is a 1-piece 5-sided monolithic body + 1 t
       hingeCount++;
       const box = new THREE.Box3().setFromObject(obj);
       assert.ok(
-        box.min.x > -params.width / 2 + 0.5 && box.max.x < params.width / 2 - 0.5,
-        `Hinge ${obj.name} must sit inside cabinet walls (|x| < ${params.width / 2}), got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
+        box.max.x <= -params.width / 2 + 0.05 || box.min.x >= params.width / 2 - 0.05,
+        `Outer-corner hinge ${obj.name} must sit flush outside cabinet walls (|x| >= ${params.width / 2}) without penetrating body, got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
       );
     }
   });
-  assert.ok(hingeCount >= 2, `Expected >=2 internal hinges on single door, found ${hingeCount}`);
+  assert.ok(hingeCount >= 2, `Expected >=2 corner hinges on single door, found ${hingeCount}`);
 
   leftPivot.rotation.y = Math.PI / 2;
   encGroup.updateMatrixWorld(true);
@@ -391,7 +398,7 @@ test('single-door enclosure (<=500mm) is a 1-piece 5-sided monolithic body + 1 t
   assert.ok(Math.abs(d - params.depth) < 0.25, `Expected D=${params.depth}, got ${d}`);
 });
 
-test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double doors + dual internal hinges', () => {
+test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double doors + dual outer-corner hinges', () => {
   const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
   const params = widePreset.params;
 
@@ -421,8 +428,8 @@ test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double d
     if (obj.name.startsWith('internal_hinge_')) {
       const box = new THREE.Box3().setFromObject(obj);
       assert.ok(
-        box.min.x > -params.width / 2 + 0.5 && box.max.x < params.width / 2 - 0.5,
-        `Hinge ${obj.name} must sit strictly inside cabinet walls, got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
+        box.max.x <= -params.width / 2 + 0.05 || box.min.x >= params.width / 2 - 0.05,
+        `Outer-corner hinge ${obj.name} must sit flush outside cabinet walls without penetrating body, got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
       );
       if (obj.name.includes('_left_')) leftHinges++;
       if (obj.name.includes('_right_')) rightHinges++;
@@ -2412,6 +2419,195 @@ test('generateEnclosureDrawing renders REAR DOOR DETAIL (BK), double-door seam l
   assert.equal(openDoc.sheets.length, 1, 'Open-back cabinet with only disabled rear cutouts collapses to 1 sheet');
   assert.ok(!openDoc.sheets[0].svg.includes('REAR DOOR'), 'Open-back Sheet 1 must not show REAR DOOR label');
 });
+
+test('TAKIGEN B-1057-1 corner hinges swing rear doors 0..110 deg with ZERO clipping into cabinet body across single, double, left/right hinge, and thin doors', () => {
+  const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
+  const configs: Array<{ label: string; params: EnclosureParams }> = [
+    { label: 'Single_RightHinge_22mm', params: { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode: 'single', rearDoorHingeSide: 'right' } },
+    { label: 'Single_LeftHinge_22mm', params: { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode: 'single', rearDoorHingeSide: 'left' } },
+    { label: 'Single_Thin10mm', params: { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode: 'single', rearCoverThickness: 10 } },
+    { label: 'Double_600mm', params: { ...widePreset.params, rearDoorMode: 'double' } },
+  ];
+
+  const v = new THREE.Vector3();
+  for (const cfg of configs) {
+    const layout = computeEnclosureLayout(cfg.params, 'a5052');
+    const group = buildElectricalEnclosureGroup(cfg.params, 'a5052', {
+      showPreviewHardware: true,
+      includeAnalyticBrep: false,
+    });
+    const leftPivot = group.getObjectByName('rear_door_left_pivot');
+    const rightPivot = group.getObjectByName('rear_door_right_pivot');
+    const doorMeshes: THREE.Mesh[] = [];
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.name.startsWith('enclosure_rear_door')) {
+        doorMeshes.push(obj);
+      }
+    });
+    assert.ok(doorMeshes.length >= 1, `${cfg.label}: expected rear door solid mesh`);
+
+    const halfW = cfg.params.width / 2;
+    const rearBodyZ = layout.rearBodyZ;
+
+    for (const deg of [0, 15, 30, 45, 60, 75, 90, 110]) {
+      const rad = THREE.MathUtils.degToRad(deg);
+      if (leftPivot) leftPivot.rotation.y = rad;
+      if (rightPivot) rightPivot.rotation.y = -rad;
+      group.updateMatrixWorld(true);
+
+      for (const dm of doorMeshes) {
+        const pos = dm.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(dm.matrixWorld);
+          const penetratesCabinet =
+            v.x > -halfW + 0.15 && v.x < halfW - 0.15 && v.z > rearBodyZ + 0.15;
+          assert.equal(
+            penetratesCabinet,
+            false,
+            `${cfg.label} at ${deg}°: door vertex (${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)}) penetrated cabinet body (|x|<${halfW}, z>${rearBodyZ})`,
+          );
+        }
+      }
+    }
+    disposeObject3D(group);
+  }
+});
+
+test('MISUMI switch styles (push/selector/emergency), air filter (E-SFG), and Control Box naming build cleanly and appear in 2D Drawing', () => {
+  // 1. Verify Control Box default drawing machine name & export filename prefix
+  const defaultMeta = createDefaultDrawingMeta('a5052');
+  assert.equal(defaultMeta.machineName, 'Control Box');
+  const exportName = buildExportBaseName({
+    modelType: 'electrical_enclosure',
+    materialId: 'a5052',
+    box: DEFAULT_BOX_PARAMS,
+    enclosure: DEFAULT_ENCLOSURE_PARAMS,
+  });
+  assert.ok(exportName.startsWith('FormCAD_ControlBox_'), `Expected FormCAD_ControlBox_ prefix, got ${exportName}`);
+
+  // 2. Build cabinet with Push, Selector, Emergency switches + Fan+AirFilter + AirFilterOnly
+  const pushSw: SwitchFaceEquipment = {
+    ...(createDefaultEquipmentItem('switch', 'front', 'sw_push') as SwitchFaceEquipment),
+    switchStyle: 'push',
+    count: 1,
+    offsetX: -80,
+    offsetY: -120,
+  };
+  const selectorSw: SwitchFaceEquipment = {
+    ...(createDefaultEquipmentItem('switch', 'front', 'sw_sel') as SwitchFaceEquipment),
+    switchStyle: 'selector',
+    count: 1,
+    offsetX: 0,
+    offsetY: -120,
+  };
+  const estopSw: SwitchFaceEquipment = {
+    ...(createDefaultEquipmentItem('switch', 'front', 'sw_estop') as SwitchFaceEquipment),
+    switchStyle: 'emergency',
+    count: 1,
+    offsetX: 80,
+    offsetY: -120,
+  };
+  const fanWithFilter: FanFaceEquipment = {
+    ...(createDefaultEquipmentItem('fan', 'left', 'fan_flt') as FanFaceEquipment),
+    filterStyle: 'fan_with_filter',
+    offsetX: 0,
+    offsetY: 60,
+  };
+  const airFilterOnly: FanFaceEquipment = {
+    ...(createDefaultEquipmentItem('fan', 'right', 'flt_only') as FanFaceEquipment),
+    filterStyle: 'air_filter_only',
+    offsetX: 0,
+    offsetY: 60,
+  };
+
+  const params: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    equipment: [pushSw, selectorSw, estopSw, fanWithFilter, airFilterOnly],
+  };
+  const layout = computeEnclosureLayout(params, 'a5052');
+  assert.equal(
+    layout.issues.length,
+    0,
+    `MISUMI switches & air filters should have 0 DFM issues, got: ${layout.issues.map((i) => i.code).join(', ')}`,
+  );
+
+  const group = buildElectricalEnclosureGroup(params, 'a5052', {
+    showPreviewHardware: true,
+    includeAnalyticBrep: false,
+  });
+  let foundPush = false;
+  let foundSelector = false;
+  let foundEmergency = false;
+  let foundFanFilter = false;
+  let foundAirFilterOnly = false;
+  group.traverse((obj) => {
+    if (obj.name.startsWith('metal_pushbutton_switch_')) foundPush = true;
+    if (obj.name.startsWith('misumi_selector_switch_')) foundSelector = true;
+    if (obj.name.startsWith('misumi_emergency_switch_')) foundEmergency = true;
+    if (obj.name.startsWith('misumi_fan_assembly_')) foundFanFilter = true;
+    if (obj.name.startsWith('misumi_air_filter_')) foundAirFilterOnly = true;
+    if (obj instanceof THREE.Mesh && obj.geometry) {
+      const pos = obj.geometry.getAttribute('position');
+      if (pos) {
+        for (let i = 0; i < pos.count * 3; i++) {
+          assert.ok(Number.isFinite(pos.array[i]), `Found NaN vertex in ${obj.name}`);
+        }
+      }
+    }
+  });
+  assert.ok(foundPush && foundSelector && foundEmergency, 'Expected Push, Selector, and Emergency switch 3D assemblies');
+  assert.ok(foundFanFilter && foundAirFilterOnly, 'Expected MISUMI Fan+Filter and Air Filter Only 3D assemblies');
+  disposeObject3D(group);
+
+  // 3. Verify 2D Drawing hole table labels
+  const doc = generateEnclosureDrawing(params, 'a5052');
+  const labels = new Set(doc.holes.map((h) => h.typeLabel));
+  assert.ok(labels.has('Push Switch'), 'Expected Push Switch in 2D drawing hole table');
+  assert.ok(labels.has('Selector Switch'), 'Expected Selector Switch in 2D drawing hole table');
+  assert.ok(labels.has('Emergency Stop'), 'Expected Emergency Stop in 2D drawing hole table');
+  assert.ok(labels.has('Fan + Air Filter'), 'Expected Fan + Air Filter in 2D drawing hole table');
+  assert.ok(labels.has('Air Filter Vent'), 'Expected Air Filter Vent in 2D drawing hole table');
+});
+
+test('3D Manual Edit gizmos build drag handles for all cutouts + 5 cabinet resize handles and compute accurate drag/resize transforms', () => {
+  const { group, interactiveMeshes } = buildManualEditGizmos(DEFAULT_ENCLOSURE_PARAMS, null);
+  const equipIds = new Set<string>();
+  const resizeAxes = new Set<string>();
+  for (const m of interactiveMeshes) {
+    const meta = m.userData.manualDrag;
+    if (meta?.kind === 'equipment') equipIds.add(meta.equipmentId);
+    if (meta?.kind === 'resize') resizeAxes.add(`${meta.axis}:${meta.sign}`);
+  }
+  const enabledCount = DEFAULT_ENCLOSURE_PARAMS.equipment.filter((e) => e.enabled).length;
+  assert.equal(equipIds.size, enabledCount, 'Every enabled equipment item must have a 3D drag handle');
+  assert.equal(resizeAxes.size, 5, 'Expected 5 cabinet resize handles (+X/-X, +Y, +Z/-Z)');
+
+  // Test cutout drag projection math on Front face (+X right, +Y up)
+  const frontHandleMesh = interactiveMeshes.find(
+    (m) => m.userData.manualDrag?.kind === 'equipment' && m.userData.manualDrag.face === 'front',
+  )!;
+  const frontMeta = frontHandleMesh.userData.manualDrag as EquipmentDragMeta;
+  const moved = computeDraggedEquipmentOffsets(
+    frontMeta,
+    new THREE.Vector3(0, 200, 110),
+    new THREE.Vector3(24.4, 215.2, 110),
+    10,
+    -20,
+  );
+  assert.equal(moved.offsetX, 34);
+  assert.equal(moved.offsetY, -5);
+
+  // Test cabinet resize math (+2*delta for symmetric W/D, +1*delta for H)
+  const wider = computeResizedEnclosureParams(DEFAULT_ENCLOSURE_PARAMS, 'width', 30);
+  assert.equal(wider.width, DEFAULT_ENCLOSURE_PARAMS.width + 60);
+  const taller = computeResizedEnclosureParams(DEFAULT_ENCLOSURE_PARAMS, 'height', 40);
+  assert.equal(taller.height, DEFAULT_ENCLOSURE_PARAMS.height + 40);
+  const deeper = computeResizedEnclosureParams(DEFAULT_ENCLOSURE_PARAMS, 'depth', 20);
+  assert.equal(deeper.depth, DEFAULT_ENCLOSURE_PARAMS.depth + 40);
+
+  disposeManualEditGizmos(group);
+});
+
 
 
 

@@ -209,6 +209,32 @@ export interface Translations {
   receiptStepNote: string;
   receiptStlNote: string;
 
+  // Two-step download confirmation & duplicate alerts
+  confirmDownloadPrefix: string;
+  alreadyDownloadedShort: string;
+  duplicateDownloadNotice: (filename: string) => string;
+  confirmDownloadToast: (label: string) => string;
+  redownloadSuccessToast: (filename: string, count: number) => string;
+  downloadSuccessToast: (filename: string) => string;
+  downloadedBadge: string;
+
+  // Switch styles & Air filter (MISUMI catalog)
+  switchStyleLabel: string;
+  switchStylePush: string;
+  switchStyleSelector: string;
+  switchStyleEmergency: string;
+  addAirFilterBtn: string;
+  fanFilterStyleLabel: string;
+  fanFilterOnly: string;
+  fanWithFilter: string;
+  airFilterOnly: string;
+  equipTypeAirFilter: string;
+
+  // 3D Manual Edit Mode
+  manualEditBtn: string;
+  manualEditActiveHint: string;
+  manualEditDoneBtn: string;
+
   // Summary snippets
   summaryBox: (w: number, d: number, h: number, total: number, cols: number, rows: number) => string;
   summaryEnclosure: (
@@ -227,8 +253,8 @@ export interface Translations {
 }
 
 const TH: Translations = {
-  navEnclosure: 'ตู้ควบคุมไฟฟ้า PLC',
-  navEnclosureShort: 'ตู้ PLC',
+  navEnclosure: 'Control Box',
+  navEnclosureShort: 'Control Box',
   navBox: 'กล่องแบ่งช่อง',
   navBoxShort: 'กล่องช่อง',
   navReset: 'รีเซ็ตค่าเริ่มต้น',
@@ -242,7 +268,7 @@ const TH: Translations = {
   themeDarkLabel: 'มืด',
 
   boxTitleShort: 'กล่องแบ่งช่องเปิดด้านบน',
-  enclosureTitleShort: 'ตู้ควบคุมไฟฟ้าเครื่องจักร (ชิ้นเดียว · บานพับใน)',
+  enclosureTitleShort: 'Control Box (พับชิ้นเดียว · บานพับ MISUMI)',
   orbitHint: 'ลากซ้ายเพื่อหมุน · เลื่อนลูกกลิ้งเพื่อซูม · ลากขวาเพื่อเลื่อนมุมมอง (สเกลจริง 1:1 mm)',
   warningBadge: (c) => `แจ้งเตือนแบบ ${c} จุด`,
   showDock: 'แสดงแถบมุมมอง',
@@ -267,7 +293,7 @@ const TH: Translations = {
   boxInspectorTitle: 'กำหนดขนาดกล่องแบ่งช่อง',
   boxInspectorSubtitle: 'ผลิตด้วยเครื่องพิมพ์ 3 มิติ (FDM) · สูงสุด 340×340×340 mm · STEP & STL',
   boxProcessLabel: 'วิธีผลิต: พิมพ์ 3 มิติ (FDM) · ชิ้นเดียว ฐานเฉียง 45°',
-  enclosureInspectorTitle: 'กำหนดขนาดตู้ควบคุมไฟฟ้าเครื่องจักร',
+  enclosureInspectorTitle: 'กำหนดขนาด Control Box',
   enclosureInspectorSubtitle: 'ผลิตด้วยการพับโลหะแผ่น (Sheet Metal Bending) · ปรับแต่งได้ทุกด้าน',
   enclosureProcessLabel: (t, r) => `วิธีผลิต: พับโลหะแผ่น (Bending) · หนา ${t} mm · รัศมีพับ R${r}`,
   dfmOk: 'ขนาดและระยะเว้นขอบผ่านเกณฑ์การผลิต (DFM Ready)',
@@ -442,7 +468,7 @@ const TH: Translations = {
   downloadStepShort: 'ดาวน์โหลด .STEP',
   downloadStlPrimary: 'ดาวน์โหลด .STL',
   openDrawingPrimary: 'ออกแบบ Drawing 2D',
-  drawingModalTitle: 'แบบวิศวกรรมตู้ไฟ 2D (Engineering Drawing)',
+  drawingModalTitle: 'แบบวิศวกรรม Control Box 2D (Engineering Drawing)',
   drawingFeaturesUnit: 'รูเจาะ',
   drawingSheetLabel: (sheet, total) => `แผ่นที่ ${sheet}/${total}`,
   drawingTitleBlockBtn: 'แก้ไขตารางข้อมูล',
@@ -458,6 +484,32 @@ const TH: Translations = {
     'ไฟล์ STEP AP214 Solid B-Rep หน่วย mm เปิดได้ทันทีใน SolidWorks, Fusion 360, Inventor และ FreeCAD',
   receiptStlNote:
     'ไฟล์ Binary STL ความละเอียดสูง หน่วย mm พร้อมเปิดในโปรแกรมพิมพ์ 3 มิติ (Bambu, Cura, PrusaSlicer) ทันที',
+
+  confirmDownloadPrefix: 'ยืนยันดาวน์โหลด',
+  alreadyDownloadedShort: 'โหลดแล้ว · กดซ้ำเพื่อโหลดอีก',
+  duplicateDownloadNotice: (filename) =>
+    `แจ้งเตือน: คุณได้ดาวน์โหลดไฟล์เวอร์ชันนี้ (${filename}) ไปแล้ว กดปุ่มเดิมอีกครั้งเพื่อยืนยันการดาวน์โหลดซ้ำ`,
+  confirmDownloadToast: (label) => `กดปุ่ม "${label}" อีกครั้งเพื่อยืนยันการดาวน์โหลด`,
+  redownloadSuccessToast: (filename, count) =>
+    `ดาวน์โหลดไฟล์ซ้ำสำเร็จ (ครั้งที่ ${count}): ${filename}`,
+  downloadSuccessToast: (filename) => `ดาวน์โหลดไฟล์สำเร็จ: ${filename}`,
+  downloadedBadge: 'โหลดแล้ว',
+
+  switchStyleLabel: 'ชนิดปุ่มสวิตช์ (MISUMI Ø22)',
+  switchStylePush: 'ปุ่มกด (Push)',
+  switchStyleSelector: 'สวิตช์บิด (Selector)',
+  switchStyleEmergency: 'ปุ่มฉุกเฉิน (E-Stop)',
+  addAirFilterBtn: 'ฟิลเตอร์อากาศ',
+  fanFilterStyleLabel: 'ชุดพัดลม / ฟิลเตอร์อากาศ (MISUMI)',
+  fanFilterOnly: 'พัดลมอย่างเดียว',
+  fanWithFilter: 'พัดลม + ฟิลเตอร์',
+  airFilterOnly: 'ฟิลเตอร์อากาศอย่างเดียว',
+  equipTypeAirFilter: 'ฟิลเตอร์อากาศ (MISUMI E-SFG)',
+
+  manualEditBtn: 'แก้ไข Manual',
+  manualEditActiveHint:
+    'โหมดแก้ไข Manual · ลากรูเจาะเพื่อย้ายตำแหน่ง หรือลากจุดจับขอบตู้เพื่อปรับขนาด กว้าง/สูง/ลึก',
+  manualEditDoneBtn: 'เสร็จสิ้น',
 
   summaryBox: (w, d, h, total, cols, rows) =>
     `${w} × ${d} × ${h} mm · ${total} ช่อง (${cols}×${rows})`,
@@ -475,8 +527,8 @@ const TH: Translations = {
 };
 
 const EN: Translations = {
-  navEnclosure: 'Electrical Enclosure',
-  navEnclosureShort: 'Enclosure',
+  navEnclosure: 'Control Box',
+  navEnclosureShort: 'Control Box',
   navBox: 'Organizer Box',
   navBoxShort: 'Box',
   navReset: 'Reset Defaults',
@@ -490,7 +542,7 @@ const EN: Translations = {
   themeDarkLabel: 'Dark',
 
   boxTitleShort: 'Open-Top Organizer Box',
-  enclosureTitleShort: 'Electrical Cabinet (Monolithic · Inner Hinges)',
+  enclosureTitleShort: 'Control Box (Monolithic · MISUMI Hinges)',
   orbitHint: 'Left-drag to orbit · Scroll to zoom · Right-drag to pan (True 1:1 mm scale)',
   warningBadge: (c) => `${c} DFM issue${c > 1 ? 's' : ''}`,
   showDock: 'Show Controls',
@@ -515,7 +567,7 @@ const EN: Translations = {
   boxInspectorTitle: 'Organizer Box Parameters',
   boxInspectorSubtitle: 'Process: FDM 3D Printing · Max 340×340×340 mm · STEP & STL',
   boxProcessLabel: 'Process: FDM 3D Printing · Monolithic · 45° base chamfer',
-  enclosureInspectorTitle: 'Electrical Cabinet Parameters',
+  enclosureInspectorTitle: 'Control Box Parameters',
   enclosureInspectorSubtitle: 'Process: Sheet Metal Bending · 1-piece folded body · customize any face',
   enclosureProcessLabel: (t, r) => `Process: Sheet Metal Bending · ${t} mm sheet · Bend R${r}`,
   dfmOk: 'Dimensions and clearances pass DFM checks (DFM Ready)',
@@ -690,7 +742,7 @@ const EN: Translations = {
   downloadStepShort: 'Download .STEP',
   downloadStlPrimary: 'Download .STL',
   openDrawingPrimary: '2D Drawing',
-  drawingModalTitle: 'Electrical Enclosure 2D Engineering Drawing',
+  drawingModalTitle: 'Control Box 2D Engineering Drawing',
   drawingFeaturesUnit: 'holes',
   drawingSheetLabel: (sheet, total) => `Sheet ${sheet}/${total}`,
   drawingTitleBlockBtn: 'Title Block',
@@ -706,6 +758,32 @@ const EN: Translations = {
     'ISO 10303-21 STEP AP214 Solid B-Rep in mm — opens directly in SolidWorks, Fusion 360, Inventor, and FreeCAD.',
   receiptStlNote:
     'High-precision Binary STL in mm — ready for 3D printing slicers (Bambu Studio, Cura, PrusaSlicer).',
+
+  confirmDownloadPrefix: 'Confirm',
+  alreadyDownloadedShort: 'Downloaded · Click again',
+  duplicateDownloadNotice: (filename) =>
+    `Notice: You already downloaded this version (${filename}). Click the same button again to confirm re-download.`,
+  confirmDownloadToast: (label) => `Click "${label}" again to confirm download`,
+  redownloadSuccessToast: (filename, count) =>
+    `Re-downloaded (#${count}): ${filename}`,
+  downloadSuccessToast: (filename) => `Downloaded: ${filename}`,
+  downloadedBadge: 'Downloaded',
+
+  switchStyleLabel: 'Switch Style (MISUMI Ø22)',
+  switchStylePush: 'Push Switch',
+  switchStyleSelector: 'Selector Switch',
+  switchStyleEmergency: 'Emergency Stop',
+  addAirFilterBtn: 'Air Filter',
+  fanFilterStyleLabel: 'Fan / Air Filter Assembly (MISUMI)',
+  fanFilterOnly: 'Fan Only',
+  fanWithFilter: 'Fan + Air Filter',
+  airFilterOnly: 'Air Filter Only',
+  equipTypeAirFilter: 'Air Filter (MISUMI E-SFG)',
+
+  manualEditBtn: 'Manual Edit',
+  manualEditActiveHint:
+    'Manual Edit Mode · Drag cutouts to reposition or drag cabinet edge handles to resize W/H/D',
+  manualEditDoneBtn: 'Done',
 
   summaryBox: (w, d, h, total, cols, rows) =>
     `${w} × ${d} × ${h} mm · ${total} slots (${cols}×${rows})`,

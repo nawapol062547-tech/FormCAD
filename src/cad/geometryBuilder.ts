@@ -812,38 +812,29 @@ export function buildElectricalEnclosureGroup(
     analyticBrep: bodyBrep,
   });
 
-  // --- 2. REALISTIC MISUMI / TAKIGEN B-1071 CONCEALED PULL-PIN CABINET HINGES ---
-  // Coaxially aligned on the exact door rotation pivot axis (pivotX, hy, pivotZ) so the
-  // door leaf rotates smoothly around the stationary stainless pin with zero separation.
-  // Shown only when showHardware (อุปกรณ์จำลอง) is ON so toggling OFF reveals pure bent sheet metal.
+  // --- 2. REALISTIC MISUMI / TAKIGEN B-1057-1 / B-1075 CORNER LIFT-OFF CABINET HINGES ---
+  // Coaxially aligned on the exact non-interference outer-corner pin axis (pivotX, hy, hingePivotZ)
+  // centered in the 2 mm door-to-body reveal gap, just outside |x| = W/2:
+  //   - Stationary cabinet bracket bolts flush to cabinet outer sidewall (z >= rearBodyZ + 1.5)
+  //   - Upper & lower stationary clevis knuckles sit at dy = ±13.5 mm
+  //   - Rotating door center knuckle sits strictly in the middle band (dy = 0) and mounts flush
+  //     on the door outer side return (local z <= -doorGap/2 - 0.8)
+  // Mathematically guarantees ZERO clipping/overlap between cabinet body, sealing lip, door pan,
+  // stationary hinge, and rotating hinge leaf across 0°..115° and ALL door thicknesses (4..40 mm).
   const hingeYs = H >= 340 ? [H * 0.18, H * 0.5, H * 0.82] : [H * 0.24, H * 0.76];
-  const doorInnerClearZ = Math.max(2.0, doorT - t);
-  const knuckleR = clampNum((doorInnerClearZ - 1.2) * 0.42, 1.5, 3.5);
-  const pinInsetX = clampNum(t + Math.max(3.0, knuckleR + 1.1), 4.6, Math.max(5.8, (useGutter ? gWidth : 16) * 0.42));
-  const minSafePinOffsetZ = t + knuckleR + 0.65;
-  const maxSafePinOffsetZ = Math.max(minSafePinOffsetZ, doorT + doorGap - knuckleR - 0.6);
-  const pinOffsetZ = clampNum(
-    doorT - Math.max(5.4, pinInsetX - 0.4),
-    minSafePinOffsetZ,
-    maxSafePinOffsetZ,
-  );
-  const hingePivotZ = -D / 2 + pinOffsetZ;
-  const hingePlateH = 54;
-  const hingePlateT = 2.2;
-  const gutterSpanW = useGutter ? Math.max(8, gWidth - t - 1.6) : 10;
-  const sideFlangeDepth = Math.max(3.5, Math.min(11, Math.max(3.5, rearBodyZ - hingePivotZ)));
-  const doorFlangeH = 44;
-  const maxDoorFlangeD = Math.max(2.2, pinOffsetZ - t - 0.8);
-  const doorFlangeD = clampNum(
-    pinOffsetZ - t - 1.5,
-    Math.min(3.5, maxDoorFlangeD),
-    Math.min(12.0, maxDoorFlangeD),
-  );
-  const doorArmLenX = Math.max(2.0, pinInsetX - t - hingePlateT * 0.5);
-  const doorArmZLen = Math.max(2.0, Math.min(7.5, doorFlangeD * 0.65, pinOffsetZ - t - 0.8));
+  const knuckleR = clampNum(doorT * 0.16, 2.2, 3.3);
+  const pinOutX = knuckleR + 0.5;
+  const pinOffsetZ = doorT + doorGap / 2;
+  const hingePivotZ = -D / 2 + pinOffsetZ; // = rearBodyZ - doorGap / 2
+  const hingePlateH = 48;
+  const hingePlateT = 2.4;
+  const bodyPlateDepth = Math.min(20, Math.max(10, sideDepth * 0.22));
+  const doorPlateDepth = clampNum(doorT - t - 2.2, 3.2, 17.5);
+  const doorFlangeH = 38;
+  const bodyArmZLen = Math.max(3.0, doorGap / 2 + 2.5);
+  const doorArmZLen = Math.max(2.4, doorGap / 2 + 1.8);
 
-  // Lazily allocate MISUMI B-1071 hardware geometries & materials ONLY when showHardware is true
-  // so turning off preview hardware or running STEP/STL export never leaks unattached GPU buffers.
+  // Lazily allocate MISUMI/TAKIGEN B-1057-1 hinge geometries & materials ONLY when showHardware is true
   const hingeAssets = showHardware
     ? (() => {
         const brassWasherMat = new THREE.MeshStandardMaterial({
@@ -856,51 +847,48 @@ export function buildElectricalEnclosureGroup(
           roughness: 0.4,
           metalness: 0.72,
         });
-        const baseBackGeo = new THREE.BoxGeometry(gutterSpanW, hingePlateH, hingePlateT);
-        const baseSideFlangeGeo = new THREE.BoxGeometry(hingePlateT, hingePlateH, sideFlangeDepth);
-        const armZSpan = Math.max(3.0, Math.abs(rearBodyZ - hingePivotZ));
-        const clevisArmGeo = new THREE.BoxGeometry(Math.min(3.4, knuckleR * 0.95), 9.5, armZSpan);
-        const bodyKnuckleGeo = new THREE.CylinderGeometry(knuckleR, knuckleR, 10.5, 16);
-        const pinShaftGeo = new THREE.CylinderGeometry(knuckleR * 0.54, knuckleR * 0.54, 50, 14);
-        const pinCapGeo = new THREE.CylinderGeometry(knuckleR * 0.8, knuckleR * 0.8, 4.5, 14);
-        const pinPullTabGeo = new THREE.BoxGeometry(
-          Math.min(3.0, knuckleR * 0.85),
-          2.2,
-          Math.min(7.5, Math.max(3.5, rearBodyZ - hingePivotZ + 2)),
+        const baseSidePlateGeo = new THREE.BoxGeometry(hingePlateT, hingePlateH, bodyPlateDepth);
+        const clevisArmGeo = new THREE.BoxGeometry(
+          Math.max(2.6, pinOutX - hingePlateT * 0.25),
+          9.4,
+          bodyArmZLen,
         );
-        const circlipGeo = new THREE.CylinderGeometry(knuckleR * 0.82, knuckleR * 0.82, 1.4, 14);
-        const washerGeo = new THREE.CylinderGeometry(knuckleR + 0.25, knuckleR + 0.25, 1.2, 16);
-        const screwWasherGeo = new THREE.CylinderGeometry(3.8, 3.8, 0.9, 14);
-        screwWasherGeo.rotateX(Math.PI / 2);
-        const screwHeadGeo = new THREE.CylinderGeometry(2.8, 2.8, 2.2, 14);
-        screwHeadGeo.rotateX(Math.PI / 2);
-        const screwHexGeo = new THREE.CylinderGeometry(1.4, 1.4, 2.4, 6);
-        screwHexGeo.rotateX(Math.PI / 2);
+        const bodyKnuckleGeo = new THREE.CylinderGeometry(knuckleR, knuckleR, 10.4, 18);
+        const pinShaftGeo = new THREE.CylinderGeometry(knuckleR * 0.56, knuckleR * 0.56, 48, 16);
+        const pinCapGeo = new THREE.CylinderGeometry(knuckleR * 0.92, knuckleR * 0.92, 4.0, 16);
+        const circlipGeo = new THREE.CylinderGeometry(knuckleR * 0.88, knuckleR * 0.88, 1.5, 16);
+        const washerGeo = new THREE.CylinderGeometry(knuckleR + 0.3, knuckleR + 0.3, 1.2, 18);
 
-        const doorKnuckleGeo = new THREE.CylinderGeometry(knuckleR + 0.05, knuckleR + 0.05, 13.6, 16);
-        const doorFlangeGeo = new THREE.BoxGeometry(hingePlateT, doorFlangeH, doorFlangeD);
-        const doorArmXGeo = new THREE.BoxGeometry(doorArmLenX, 13.2, Math.min(2.4, knuckleR * 0.7));
-        const doorArmZGeo = new THREE.BoxGeometry(2.2, 13.2, doorArmZLen);
-        const doorHexNutGeo = new THREE.CylinderGeometry(
-          Math.min(3.1, doorFlangeD * 0.45),
-          Math.min(3.1, doorFlangeD * 0.45),
-          2.4,
-          6,
+        const screwWasherGeo = new THREE.CylinderGeometry(3.5, 3.5, 0.8, 14);
+        screwWasherGeo.rotateZ(Math.PI / 2);
+        const screwHeadGeo = new THREE.CylinderGeometry(2.6, 2.6, 2.0, 14);
+        screwHeadGeo.rotateZ(Math.PI / 2);
+        const screwHexGeo = new THREE.CylinderGeometry(1.3, 1.3, 2.2, 6);
+        screwHexGeo.rotateZ(Math.PI / 2);
+
+        const doorKnuckleGeo = new THREE.CylinderGeometry(knuckleR + 0.05, knuckleR + 0.05, 13.4, 18);
+        const doorFlangeGeo = new THREE.BoxGeometry(hingePlateT, doorFlangeH, doorPlateDepth);
+        const doorArmGeo = new THREE.BoxGeometry(
+          Math.max(2.6, pinOutX - hingePlateT * 0.25),
+          13.0,
+          doorArmZLen,
         );
-        doorHexNutGeo.rotateZ(Math.PI / 2);
-        const doorStudGeo = new THREE.CylinderGeometry(1.4, 1.4, 3.8, 10);
-        doorStudGeo.rotateZ(Math.PI / 2);
+        const doorScrewHeadGeo = new THREE.CylinderGeometry(
+          Math.min(2.5, doorPlateDepth * 0.36),
+          Math.min(2.5, doorPlateDepth * 0.36),
+          1.8,
+          14,
+        );
+        doorScrewHeadGeo.rotateZ(Math.PI / 2);
 
         return {
           brassWasherMat,
           screwSocketMat,
-          baseBackGeo,
-          baseSideFlangeGeo,
+          baseSidePlateGeo,
           clevisArmGeo,
           bodyKnuckleGeo,
           pinShaftGeo,
           pinCapGeo,
-          pinPullTabGeo,
           circlipGeo,
           washerGeo,
           screwWasherGeo,
@@ -908,10 +896,8 @@ export function buildElectricalEnclosureGroup(
           screwHexGeo,
           doorKnuckleGeo,
           doorFlangeGeo,
-          doorArmXGeo,
-          doorArmZGeo,
-          doorHexNutGeo,
-          doorStudGeo,
+          doorArmGeo,
+          doorScrewHeadGeo,
         };
       })()
     : null;
@@ -919,53 +905,45 @@ export function buildElectricalEnclosureGroup(
   const addMisumiCabinetHinge = (side: 'left' | 'right', hy: number, idx: number) => {
     if (!hingeAssets) return;
     const sign = side === 'left' ? -1 : 1;
-    const pivotX = sign * (W / 2 - pinInsetX);
-    const zShelf = rearBodyZ;
+    const pivotX = sign * (W / 2 + pinOutX);
+    const bodyPlateX = sign * (W / 2 + hingePlateT / 2 + 0.08);
+    const bodyPlateStartZ = rearBodyZ + 1.5;
+    const bodyPlateCenterZ = bodyPlateStartZ + bodyPlateDepth / 2;
+
     const hGroup = new THREE.Group();
     hGroup.name = `internal_hinge_${side}_body_${idx + 1}`;
 
-    // 1. Stamped SUS304 mounting plate seated flat on flush rear cabinet flange (z = rearBodyZ)
-    const baseBack = new THREE.Mesh(hingeAssets.baseBackGeo, mats.hingeMetal);
-    const baseCenterX = sign * (W / 2 - t - gutterSpanW / 2 - 0.6);
-    baseBack.position.set(baseCenterX, hy, zShelf - hingePlateT / 2);
-    baseBack.userData.exportable = false;
-    hGroup.add(baseBack);
+    // 1. Stamped SUS304 cabinet mounting plate seated flush on outer cabinet sidewall (z >= rearBodyZ + 1.5)
+    const basePlate = new THREE.Mesh(hingeAssets.baseSidePlateGeo, mats.hingeMetal);
+    basePlate.position.set(bodyPlateX, hy, bodyPlateCenterZ);
+    basePlate.userData.exportable = false;
+    hGroup.add(basePlate);
 
-    // 2. Side stiffening flange bracing cleanly against the protruding sealing lip wall
-    if (useGutter) {
-      const baseFlange = new THREE.Mesh(hingeAssets.baseSideFlangeGeo, mats.hingeMetal);
-      baseFlange.position.set(
-        sign * (W / 2 - gWidth + hingePlateT / 2 + 0.15),
-        hy,
-        zShelf - sideFlangeDepth / 2,
-      );
-      baseFlange.userData.exportable = false;
-      hGroup.add(baseFlange);
-    }
-
-    // 3. 2x M5 Socket-Head Stainless Mounting Screws + Washers
-    const screwX = sign * (W / 2 - t - Math.min(gutterSpanW * 0.56, 7.5));
-    for (const dy of [-18.5, 18.5]) {
+    // 2. 2x M5 Stainless Socket-Head Mounting Screws + Washers on outer cabinet plate
+    const screwZ = bodyPlateStartZ + bodyPlateDepth * 0.56;
+    for (const dy of [-15.5, 15.5]) {
       const sw = new THREE.Mesh(hingeAssets.screwWasherGeo, mats.fastener);
-      sw.position.set(screwX, hy + dy, zShelf - hingePlateT - 0.45);
+      sw.position.set(bodyPlateX + sign * (hingePlateT / 2 + 0.4), hy + dy, screwZ);
       sw.userData.exportable = false;
       hGroup.add(sw);
 
       const sh = new THREE.Mesh(hingeAssets.screwHeadGeo, mats.chrome);
-      sh.position.set(screwX, hy + dy, zShelf - hingePlateT - 1.9);
+      sh.position.set(bodyPlateX + sign * (hingePlateT / 2 + 1.4), hy + dy, screwZ);
       sh.userData.exportable = false;
       hGroup.add(sh);
 
       const hex = new THREE.Mesh(hingeAssets.screwHexGeo, hingeAssets.screwSocketMat);
-      hex.position.set(screwX, hy + dy, zShelf - hingePlateT - 1.95);
+      hex.position.set(bodyPlateX + sign * (hingePlateT / 2 + 1.45), hy + dy, screwZ);
       hex.userData.exportable = false;
       hGroup.add(hex);
     }
 
-    // 4. Dual Upper & Lower Clevis Arms + Rolled Barrel Knuckles coaxially on (pivotX, hingePivotZ)
+    // 3. Dual Upper & Lower Clevis Arms + Rolled Barrel Knuckles coaxially on (pivotX, hingePivotZ)
+    const armCenterX = sign * (W / 2 + (hingePlateT + pinOutX) * 0.5);
+    const armCenterZ = (bodyPlateStartZ + hingePivotZ) / 2;
     for (const dy of [-13.5, 13.5]) {
       const arm = new THREE.Mesh(hingeAssets.clevisArmGeo, mats.hingeMetal);
-      arm.position.set(pivotX, hy + dy, (zShelf + hingePivotZ) / 2);
+      arm.position.set(armCenterX, hy + dy, armCenterZ);
       arm.userData.exportable = false;
       hGroup.add(arm);
 
@@ -975,7 +953,7 @@ export function buildElectricalEnclosureGroup(
       hGroup.add(knuckle);
     }
 
-    // 5. 2x Brass Anti-Friction Thrust Washers separating body knuckles from door center knuckle
+    // 4. 2x Brass Anti-Friction Thrust Washers separating stationary knuckles from door center knuckle
     for (const dy of [-7.5, 7.5]) {
       const thrust = new THREE.Mesh(hingeAssets.washerGeo, hingeAssets.brassWasherMat);
       thrust.position.set(pivotX, hy + dy, hingePivotZ);
@@ -983,21 +961,16 @@ export function buildElectricalEnclosureGroup(
       hGroup.add(thrust);
     }
 
-    // 6. Coaxial MISUMI B-1071 Pull-Style Stainless Pin + Top Lift-Off Pull Tab + Bottom Circlip
+    // 5. Coaxial SUS304 Lift-Off Pin + Top Cap + Bottom Circlip
     const pin = new THREE.Mesh(hingeAssets.pinShaftGeo, mats.chrome);
     pin.position.set(pivotX, hy, hingePivotZ);
     pin.userData.exportable = false;
     hGroup.add(pin);
 
     const pinCap = new THREE.Mesh(hingeAssets.pinCapGeo, mats.chrome);
-    pinCap.position.set(pivotX, hy + 23.5, hingePivotZ);
+    pinCap.position.set(pivotX, hy + 23.2, hingePivotZ);
     pinCap.userData.exportable = false;
     hGroup.add(pinCap);
-
-    const pullTab = new THREE.Mesh(hingeAssets.pinPullTabGeo, mats.chrome);
-    pullTab.position.set(pivotX, hy + 24.8, hingePivotZ + 2.8);
-    pullTab.userData.exportable = false;
-    hGroup.add(pullTab);
 
     const circlip = new THREE.Mesh(hingeAssets.circlipGeo, hingeAssets.screwSocketMat);
     circlip.position.set(pivotX, hy - 21.5, hingePivotZ);
@@ -1037,87 +1010,136 @@ export function buildElectricalEnclosureGroup(
     handleGroup.name = namePrefix;
 
     if (rearCfg.handleType === 't_handle') {
-      // Industrial Chrome T-Handle Compression Latch
-      const cupGeo = new THREE.CylinderGeometry(18, 19, 3.2, 24);
+      // MISUMI / IMAO Industrial Chrome T-Handle Compression Latch with EPDM Gasket
+      const gasketGeo = new THREE.CylinderGeometry(20.5, 20.5, 1.4, 24);
+      gasketGeo.rotateX(Math.PI / 2);
+      const gasket = new THREE.Mesh(gasketGeo, mats.gasket);
+      gasket.position.set(hx, hy, outerZ - 0.6);
+      gasket.userData.exportable = false;
+      handleGroup.add(gasket);
+
+      const cupGeo = new THREE.CylinderGeometry(18, 19.2, 3.4, 24);
       cupGeo.rotateX(Math.PI / 2);
       const cup = new THREE.Mesh(cupGeo, mats.chrome);
-      cup.position.set(hx, hy, outerZ - 1.4);
+      cup.position.set(hx, hy, outerZ - 2.2);
       cup.userData.exportable = false;
       handleGroup.add(cup);
 
-      const recessGeo = new THREE.CylinderGeometry(14, 14, 1.4, 24);
+      const recessGeo = new THREE.CylinderGeometry(14, 14, 1.6, 24);
       recessGeo.rotateX(Math.PI / 2);
       const recess = new THREE.Mesh(recessGeo, mats.darkPlastic);
-      recess.position.set(hx, hy, outerZ - 2.6);
+      recess.position.set(hx, hy, outerZ - 3.6);
       recess.userData.exportable = false;
       handleGroup.add(recess);
 
-      const stemGeo = new THREE.CylinderGeometry(5.2, 5.2, 18, 18);
+      const stemGeo = new THREE.CylinderGeometry(5.2, 5.6, 17, 18);
       stemGeo.rotateX(Math.PI / 2);
       const stem = new THREE.Mesh(stemGeo, mats.chrome);
-      stem.position.set(hx, hy, outerZ - 11);
+      stem.position.set(hx, hy, outerZ - 11.5);
       stem.userData.exportable = false;
       handleGroup.add(stem);
 
-      const tBarGeo = new THREE.BoxGeometry(62, 11, 9);
+      const tBarGeo = new THREE.BoxGeometry(64, 11.5, 9.5);
       const tBar = new THREE.Mesh(tBarGeo, mats.chrome);
-      tBar.position.set(hx, hy, outerZ - 20);
+      tBar.position.set(hx, hy, outerZ - 20.5);
       tBar.userData.exportable = false;
       handleGroup.add(tBar);
+
+      // End caps + dust-proof keyhole on T-handle center
+      const keyCoreGeo = new THREE.CylinderGeometry(4.2, 4.2, 1.2, 16);
+      keyCoreGeo.rotateX(Math.PI / 2);
+      const keyCore = new THREE.Mesh(keyCoreGeo, mats.hingeMetal);
+      keyCore.position.set(hx, hy, outerZ - 25.4);
+      keyCore.userData.exportable = false;
+      handleGroup.add(keyCore);
     } else if (rearCfg.handleType === 'cam_lock') {
-      // Compact Stainless Quarter-Turn Cam Lock
-      const flangeGeo = new THREE.CylinderGeometry(13.5, 14.5, 2.8, 24);
+      // TAKIGEN C-193-1-TAK60 Waterproof Chrome Cylinder Cam Lock (MISUMI Thailand)
+      const oRingGeo = new THREE.TorusGeometry(14.6, 1.0, 10, 26);
+      const oRing = new THREE.Mesh(oRingGeo, mats.gasket);
+      oRing.position.set(hx, hy, outerZ - 0.6);
+      oRing.userData.exportable = false;
+      handleGroup.add(oRing);
+
+      const flangeGeo = new THREE.CylinderGeometry(13.2, 14.4, 3.0, 26);
       flangeGeo.rotateX(Math.PI / 2);
       const flange = new THREE.Mesh(flangeGeo, mats.chrome);
-      flange.position.set(hx, hy, outerZ - 1.3);
+      flange.position.set(hx, hy, outerZ - 1.7);
       flange.userData.exportable = false;
       handleGroup.add(flange);
 
-      const coreGeo = new THREE.CylinderGeometry(8.5, 8.5, 3.6, 20);
+      const coreGeo = new THREE.CylinderGeometry(9.0, 9.2, 3.8, 22);
       coreGeo.rotateX(Math.PI / 2);
       const core = new THREE.Mesh(coreGeo, mats.hingeMetal);
-      core.position.set(hx, hy, outerZ - 2.6);
+      core.position.set(hx, hy, outerZ - 3.0);
       core.userData.exportable = false;
       handleGroup.add(core);
 
-      const slotGeo = new THREE.BoxGeometry(10, 2.2, 1.4);
+      // Dust-proof stainless shutter + key slot
+      const shutterGeo = new THREE.CylinderGeometry(6.8, 6.8, 0.8, 18);
+      shutterGeo.rotateX(Math.PI / 2);
+      const shutter = new THREE.Mesh(shutterGeo, mats.chrome);
+      shutter.position.set(hx, hy, outerZ - 5.0);
+      shutter.userData.exportable = false;
+      handleGroup.add(shutter);
+
+      const slotGeo = new THREE.BoxGeometry(8.5, 1.8, 1.0);
       const slot = new THREE.Mesh(slotGeo, mats.darkPlastic);
-      slot.position.set(hx, hy, outerZ - 4.3);
+      slot.position.set(hx, hy, outerZ - 5.2);
       slot.userData.exportable = false;
       handleGroup.add(slot);
     } else {
-      // Default: Industrial Recessed Chrome Swing-Handle Latch (outer bezel + L-lever + cylinder lock)
-      const bezelGeo = new THREE.BoxGeometry(24, 72, 3.0);
-      const bezel = new THREE.Mesh(bezelGeo, mats.chrome);
-      bezel.position.set(hx, hy, outerZ - 1.2);
+      // TAKIGEN A-446-3-1 Slim Flat Waterproof Swing Handle (MISUMI Thailand)
+      const sealGeo = new THREE.BoxGeometry(30, 108, 1.4);
+      const seal = new THREE.Mesh(sealGeo, mats.gasket);
+      seal.position.set(hx, hy, outerZ - 0.6);
+      seal.userData.exportable = false;
+      handleGroup.add(seal);
+
+      const bezelGeo = new THREE.BoxGeometry(27, 104, 3.4);
+      const bezel = new THREE.Mesh(bezelGeo, mats.darkPlastic);
+      bezel.position.set(hx, hy, outerZ - 2.4);
       bezel.userData.exportable = false;
       handleGroup.add(bezel);
 
-      const pocketGeo = new THREE.BoxGeometry(16, 60, 1.4);
-      const pocket = new THREE.Mesh(pocketGeo, mats.darkPlastic);
-      pocket.position.set(hx, hy, outerZ - 2.3);
+      const pocketGeo = new THREE.BoxGeometry(19, 88, 1.6);
+      const pocket = new THREE.Mesh(pocketGeo, mats.hingeMetal);
+      pocket.position.set(hx, hy, outerZ - 3.8);
       pocket.userData.exportable = false;
       handleGroup.add(pocket);
 
-      const lockGeo = new THREE.CylinderGeometry(5.5, 5.5, 3.2, 16);
-      lockGeo.rotateX(Math.PI / 2);
-      const lockCyl = new THREE.Mesh(lockGeo, mats.chrome);
-      lockCyl.position.set(hx, hy - 16, outerZ - 2.8);
-      lockCyl.userData.exportable = false;
-      handleGroup.add(lockCyl);
+      // Upper TAK60 chrome cylinder lock with dust-proof shutter
+      const lockCollarGeo = new THREE.CylinderGeometry(7.2, 7.6, 3.2, 20);
+      lockCollarGeo.rotateX(Math.PI / 2);
+      const lockCollar = new THREE.Mesh(lockCollarGeo, mats.chrome);
+      lockCollar.position.set(hx, hy + 28, outerZ - 5.0);
+      lockCollar.userData.exportable = false;
+      handleGroup.add(lockCollar);
 
-      const stemGeo = new THREE.BoxGeometry(10, 12, 16);
-      const stem = new THREE.Mesh(stemGeo, mats.chrome);
-      stem.position.set(hx, hy + 10, outerZ - 9.5);
-      stem.userData.exportable = false;
-      handleGroup.add(stem);
+      const keySlotGeo = new THREE.BoxGeometry(7.0, 1.6, 0.8);
+      const keySlot = new THREE.Mesh(keySlotGeo, mats.darkPlastic);
+      keySlot.position.set(hx, hy + 28, outerZ - 6.7);
+      keySlot.userData.exportable = false;
+      handleGroup.add(keySlot);
 
-      const gripLen = 46;
-      const gripGeo = new THREE.BoxGeometry(gripLen, 11, 8.5);
-      const grip = new THREE.Mesh(gripGeo, mats.chrome);
-      grip.position.set(hx + leverDirX * (gripLen * 0.42), hy + 10, outerZ - 16.5);
-      grip.userData.exportable = false;
-      handleGroup.add(grip);
+      // Flush-seated contoured matte-satin swing handle paddle + pivot boss
+      const pivotBossGeo = new THREE.BoxGeometry(14, 14, 7.5);
+      const pivotBoss = new THREE.Mesh(pivotBossGeo, mats.chrome);
+      pivotBoss.position.set(hx, hy - 34, outerZ - 6.2);
+      pivotBoss.userData.exportable = false;
+      handleGroup.add(pivotBoss);
+
+      const paddleGeo = new THREE.BoxGeometry(14.5, 58, 5.2);
+      const paddle = new THREE.Mesh(paddleGeo, mats.chrome);
+      paddle.position.set(hx, hy - 8, outerZ - 7.4);
+      paddle.userData.exportable = false;
+      handleGroup.add(paddle);
+
+      // Finger pull lip at top of paddle
+      const pullLipGeo = new THREE.BoxGeometry(14.5, 7, 3.2);
+      const pullLip = new THREE.Mesh(pullLipGeo, mats.darkPlastic);
+      pullLip.position.set(hx, hy + 18, outerZ - 8.6);
+      pullLip.userData.exportable = false;
+      handleGroup.add(pullLip);
     }
 
     // Interior galvanized steel locking cam-latch tongue (visible when door opens)
@@ -1156,7 +1178,7 @@ export function buildElectricalEnclosureGroup(
     const isRight = worldHingeSide === 'right';
     const pivot = new THREE.Group();
     pivot.name = isRight ? 'rear_door_right_pivot' : 'rear_door_left_pivot';
-    const pivotX = isRight ? W / 2 - pinInsetX : -W / 2 + pinInsetX;
+    const pivotX = isRight ? W / 2 + pinOutX : -W / 2 - pinOutX;
     const pivotZ = hingePivotZ;
     pivot.position.set(pivotX, 0, pivotZ);
 
@@ -1230,7 +1252,7 @@ export function buildElectricalEnclosureGroup(
         ),
       leafContours,
     );
-    const localCenterX = isRight ? -leafW / 2 + pinInsetX : leafW / 2 - pinInsetX;
+    const localCenterX = isRight ? -(leafW / 2 + pinOutX) : leafW / 2 + pinOutX;
     doorGeo.translate(localCenterX, 0, -pinOffsetZ);
 
     const doorName =
@@ -1264,12 +1286,15 @@ export function buildElectricalEnclosureGroup(
       analyticBrep: doorBrep,
     });
 
-    // Door-side preview hardware (MISUMI hinge leaves, PU foam gasket, handle/latch, door-mounted equipment)
+    // Door-side preview hardware (TAKIGEN B-1057-1 outer-corner door hinge leaf, PU gasket, handle, door equipment)
     if (showHardware && hingeAssets) {
       const wallSideSign = isRight ? 1 : -1;
-      const doorWallInnerLocalX = wallSideSign * (pinInsetX - t);
-      const doorFlangeCenterX = doorWallInnerLocalX - wallSideSign * (hingePlateT / 2 + 0.15);
-      const doorFlangeCenterZ = -(pinOffsetZ - t - doorFlangeD / 2 - 0.5);
+      // Door outer hinge sidewall sits at local x = -wallSideSign * pinOutX; mount door plate flush outside it
+      const doorFlangeCenterX = -wallSideSign * (pinOutX - hingePlateT / 2 - 0.08);
+      const doorPlateEndZ = -(doorGap / 2 + 0.8);
+      const doorFlangeCenterZ = doorPlateEndZ - doorPlateDepth / 2;
+      const doorArmCenterX = -wallSideSign * ((pinOutX - hingePlateT * 0.5) * 0.5);
+      const doorArmCenterZ = doorPlateEndZ * 0.5;
 
       hingeYs.forEach((hy, idx) => {
         const dLeafGroup = new THREE.Group();
@@ -1281,42 +1306,28 @@ export function buildElectricalEnclosureGroup(
         centerKnuckle.userData.exportable = false;
         dLeafGroup.add(centerKnuckle);
 
-        // Cranked Z-offset stamped arm bridging from center knuckle to door inner sidewall
-        const armX = new THREE.Mesh(hingeAssets.doorArmXGeo, mats.hingeMetal);
-        armX.position.set(wallSideSign * (doorArmLenX / 2), hy, -1.0);
-        armX.userData.exportable = false;
-        dLeafGroup.add(armX);
+        // Middle-band bridging arm strictly between dy = ±6.5 mm (never touches stationary ±13.5 mm arms!)
+        const arm = new THREE.Mesh(hingeAssets.doorArmGeo, mats.hingeMetal);
+        arm.position.set(doorArmCenterX, hy, doorArmCenterZ);
+        arm.userData.exportable = false;
+        dLeafGroup.add(arm);
 
-        const armZ = new THREE.Mesh(hingeAssets.doorArmZGeo, mats.hingeMetal);
-        armZ.position.set(doorFlangeCenterX, hy, -doorArmZLen / 2);
-        armZ.userData.exportable = false;
-        dLeafGroup.add(armZ);
-
-        // Door-side vertical mounting flange bolted to inner return skirt of door pan
+        // Door-side vertical mounting plate bolted flush to outer return skirt of door pan
         const dFlange = new THREE.Mesh(hingeAssets.doorFlangeGeo, mats.hingeMetal);
         dFlange.position.set(doorFlangeCenterX, hy, doorFlangeCenterZ);
         dFlange.userData.exportable = false;
         dLeafGroup.add(dFlange);
 
-        // 2x M5 Stainless Hex Nuts + Weld Studs securing door hinge flange
-        for (const dy of [-14.5, 14.5]) {
-          const nut = new THREE.Mesh(hingeAssets.doorHexNutGeo, mats.chrome);
-          nut.position.set(
-            doorFlangeCenterX - wallSideSign * (hingePlateT / 2 + 1.3),
+        // 2x M5 Stainless Mounting Screws securing door hinge flange
+        for (const dy of [-12.5, 12.5]) {
+          const screw = new THREE.Mesh(hingeAssets.doorScrewHeadGeo, mats.chrome);
+          screw.position.set(
+            doorFlangeCenterX + wallSideSign * (hingePlateT / 2 + 0.9),
             hy + dy,
             doorFlangeCenterZ,
           );
-          nut.userData.exportable = false;
-          dLeafGroup.add(nut);
-
-          const stud = new THREE.Mesh(hingeAssets.doorStudGeo, mats.fastener);
-          stud.position.set(
-            doorFlangeCenterX - wallSideSign * (hingePlateT / 2 + 2.0),
-            hy + dy,
-            doorFlangeCenterZ,
-          );
-          stud.userData.exportable = false;
-          dLeafGroup.add(stud);
+          screw.userData.exportable = false;
+          dLeafGroup.add(screw);
         }
 
         pivot.add(dLeafGroup);
@@ -1363,8 +1374,8 @@ export function buildElectricalEnclosureGroup(
       if (side === 'single') {
         const handleInset = Math.min(44, leafW * 0.16);
         const handleX = isRight
-          ? -(leafW - pinInsetX - handleInset)
-          : leafW - pinInsetX - handleInset;
+          ? localCenterX - leafW / 2 + handleInset
+          : localCenterX + leafW / 2 - handleInset;
         const leverDirX = isRight ? 1 : -1;
         addDoorHandleHardware(
           pivot,
@@ -1378,8 +1389,8 @@ export function buildElectricalEnclosureGroup(
       } else {
         const handleOffsetFromCenter = Math.min(44, leafW * 0.22);
         const handleX = isRight
-          ? -leafW + pinInsetX + handleOffsetFromCenter
-          : leafW - pinInsetX - handleOffsetFromCenter;
+          ? localCenterX - leafW / 2 + handleOffsetFromCenter
+          : localCenterX + leafW / 2 - handleOffsetFromCenter;
         // Lever points outward away from center seam (matching real double-door industrial handles)
         const leverDirX = isRight ? 1 : -1;
         addDoorHandleHardware(
@@ -1540,14 +1551,47 @@ export function buildElectricalEnclosureGroup(
         faceGroup.add(plcBackMesh);
       }
 
-      // Cylindrical Stainless Anti-Vandal Pushbutton Switch (HBDS1-AGQ style):
-      // Front chamfered collar + black O-ring + LED halo ring + brushed cap w/ power symbol,
-      // Rear stainless hex nut + threaded barrel + translucent blue polycarbonate body + 5 silver blade pins
+      // MISUMI Ø22 Switch Series:
+      // - 'push' (default, IDEC YW / HBDS1-AGQ): Cylindrical stainless illuminated pushbutton
+      // - 'selector' (MISUMI SB1R3226 / SCHNEIDER XB2BD21C): Stepped black bezel + 45° rotary lever knob w/ white pointer
+      // - 'emergency' (MISUMI EBB2201 / IDEC XW1E): High-vis yellow collar + Ø40 crimson mushroom head w/ reset markers
+      const selectorWhiteMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.3,
+        metalness: 0.05,
+      });
+      const estopYellowMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        roughness: 0.35,
+        metalness: 0.06,
+      });
+      const estopRedMat = new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        roughness: 0.25,
+        metalness: 0.08,
+      });
+      const filterFrameMat = new THREE.MeshStandardMaterial({
+        color: 0x3f4652,
+        roughness: 0.55,
+        metalness: 0.14,
+      });
+      const filterFoamMat = new THREE.MeshStandardMaterial({
+        color: 0x1b1f27,
+        roughness: 0.96,
+        metalness: 0.02,
+      });
+
       for (const h of switches) {
         if (!switchMats) continue;
         const r = h.diameter / 2;
+        const swStyle = h.switchStyle ?? 'push';
         const swGroup = new THREE.Group();
-        swGroup.name = `metal_pushbutton_switch_${switchColorIdx + 1}`;
+        swGroup.name =
+          swStyle === 'selector'
+            ? `misumi_selector_switch_${switchColorIdx + 1}`
+            : swStyle === 'emergency'
+              ? `misumi_emergency_switch_${switchColorIdx + 1}`
+              : `metal_pushbutton_switch_${switchColorIdx + 1}`;
         swGroup.position.set(h.x, h.y, 0);
 
         const ledColor = ledRingPalette[switchColorIdx % ledRingPalette.length];
@@ -1560,61 +1604,164 @@ export function buildElectricalEnclosureGroup(
         oRing.userData.exportable = false;
         swGroup.add(oRing);
 
-        // 2. Chamfered polished stainless outer bezel collar (lower step + tapered rim)
-        const collarBaseGeo = new THREE.CylinderGeometry(r * 1.15, r * 1.18, 1.6, 28);
-        collarBaseGeo.rotateX(Math.PI / 2);
-        const collarBase = new THREE.Mesh(collarBaseGeo, mats.chrome);
-        collarBase.position.set(0, 0, 1.5);
-        collarBase.userData.exportable = false;
-        swGroup.add(collarBase);
+        if (swStyle === 'selector') {
+          // MISUMI SB1R3226 / SCHNEIDER XB2BD21C Ø22 Rotary Selector Switch
+          const bezelBaseGeo = new THREE.CylinderGeometry(r * 1.32, r * 1.36, 3.2, 28);
+          bezelBaseGeo.rotateX(Math.PI / 2);
+          const bezelBase = new THREE.Mesh(bezelBaseGeo, mats.darkPlastic);
+          bezelBase.position.set(0, 0, 2.2);
+          bezelBase.userData.exportable = false;
+          swGroup.add(bezelBase);
 
-        const collarRimGeo = new THREE.CylinderGeometry(r * 1.0, r * 1.15, 1.4, 28);
-        collarRimGeo.rotateX(Math.PI / 2);
-        const collarRim = new THREE.Mesh(collarRimGeo, mats.chrome);
-        collarRim.position.set(0, 0, 3.0);
-        collarRim.userData.exportable = false;
-        swGroup.add(collarRim);
+          const chromeTrimGeo = new THREE.TorusGeometry(r * 1.24, 0.65, 8, 28);
+          const chromeTrim = new THREE.Mesh(chromeTrimGeo, mats.chrome);
+          chromeTrim.position.set(0, 0, 3.9);
+          chromeTrim.userData.exportable = false;
+          swGroup.add(chromeTrim);
 
-        // 3. Illuminated LED ring halo recessed around the flat metallic actuator
-        const ledRingGeo = new THREE.RingGeometry(r * 0.72, r * 0.88, 28);
-        const ledRingMat = new THREE.MeshStandardMaterial({
-          color: ledColor,
-          emissive: ledColor,
-          emissiveIntensity: 0.45,
-          roughness: 0.22,
-          metalness: 0.05,
-        });
-        const ledRing = new THREE.Mesh(ledRingGeo, ledRingMat);
-        ledRing.position.set(0, 0, 3.74);
-        ledRing.userData.exportable = false;
-        swGroup.add(ledRing);
+          const drumGeo = new THREE.CylinderGeometry(r * 0.94, r * 1.04, 4.6, 26);
+          drumGeo.rotateX(Math.PI / 2);
+          const drum = new THREE.Mesh(drumGeo, mats.darkPlastic);
+          drum.position.set(0, 0, 6.0);
+          drum.userData.exportable = false;
+          swGroup.add(drum);
 
-        // 4. Flat brushed stainless actuator cap + engraved power symbol (⏻)
-        const capGeo = new THREE.CylinderGeometry(r * 0.70, r * 0.72, 1.3, 28);
-        capGeo.rotateX(Math.PI / 2);
-        const cap = new THREE.Mesh(capGeo, switchMats.buttonMetal);
-        cap.position.set(0, 0, 3.45);
-        cap.userData.exportable = false;
-        swGroup.add(cap);
+          // 45° angled ergonomic rotary lever handle + crisp white position indicator stripe
+          const leverHolder = new THREE.Group();
+          leverHolder.position.set(0, 0, 8.2);
+          leverHolder.rotation.z = -Math.PI / 4; // 2-position ON/AUTO detent angle
 
-        const iconArcGeo = new THREE.RingGeometry(
-          r * 0.25,
-          r * 0.33,
-          24,
-          1,
-          Math.PI * 0.72,
-          Math.PI * 1.56,
-        );
-        const iconArc = new THREE.Mesh(iconArcGeo, switchMats.engrave);
-        iconArc.position.set(0, -r * 0.02, 4.13);
-        iconArc.userData.exportable = false;
-        swGroup.add(iconArc);
+          const leverGeo = new THREE.BoxGeometry(r * 0.44, r * 2.25, 11.5);
+          const lever = new THREE.Mesh(leverGeo, mats.darkPlastic);
+          lever.position.set(0, 0, 5.2);
+          lever.userData.exportable = false;
+          leverHolder.add(lever);
 
-        const iconStemGeo = new THREE.PlaneGeometry(Math.max(0.85, r * 0.095), r * 0.34);
-        const iconStem = new THREE.Mesh(iconStemGeo, switchMats.engrave);
-        iconStem.position.set(0, r * 0.21, 4.14);
-        iconStem.userData.exportable = false;
-        swGroup.add(iconStem);
+          const stripeGeo = new THREE.BoxGeometry(r * 0.14, r * 1.05, 1.4);
+          const stripe = new THREE.Mesh(stripeGeo, selectorWhiteMat);
+          stripe.position.set(0, r * 0.55, 10.7);
+          stripe.userData.exportable = false;
+          leverHolder.add(stripe);
+
+          swGroup.add(leverHolder);
+        } else if (swStyle === 'emergency') {
+          // MISUMI EBB2201 / IDEC XW1E Ø22 Emergency Stop Switch (Ø40 Red Mushroom + Safety Yellow Collar)
+          const yellowCollarGeo = new THREE.CylinderGeometry(r * 2.1, r * 2.15, 2.0, 32);
+          yellowCollarGeo.rotateX(Math.PI / 2);
+          const yellowCollar = new THREE.Mesh(yellowCollarGeo, estopYellowMat);
+          yellowCollar.position.set(0, 0, 1.2);
+          yellowCollar.userData.exportable = false;
+          swGroup.add(yellowCollar);
+
+          const lockNeckGeo = new THREE.CylinderGeometry(r * 1.15, r * 1.22, 6.8, 28);
+          lockNeckGeo.rotateX(Math.PI / 2);
+          const lockNeck = new THREE.Mesh(lockNeckGeo, mats.darkPlastic);
+          lockNeck.position.set(0, 0, 5.4);
+          lockNeck.userData.exportable = false;
+          swGroup.add(lockNeck);
+
+          const stemGeo = new THREE.CylinderGeometry(r * 0.78, r * 0.85, 6.2, 24);
+          stemGeo.rotateX(Math.PI / 2);
+          const stem = new THREE.Mesh(stemGeo, estopRedMat);
+          stem.position.set(0, 0, 11.0);
+          stem.userData.exportable = false;
+          swGroup.add(stem);
+
+          // Iconic Ø40 crimson mushroom head (flared skirt + gently domed spherical cap)
+          const mushroomR = Math.max(18.5, r * 1.82);
+          const skirtGeo = new THREE.CylinderGeometry(mushroomR, mushroomR * 0.84, 7.2, 32);
+          skirtGeo.rotateX(Math.PI / 2);
+          const skirt = new THREE.Mesh(skirtGeo, estopRedMat);
+          skirt.position.set(0, 0, 16.5);
+          skirt.userData.exportable = false;
+          swGroup.add(skirt);
+
+          const domeGeo = new THREE.SphereGeometry(
+            mushroomR,
+            28,
+            14,
+            0,
+            Math.PI * 2,
+            0,
+            Math.PI * 0.36,
+          );
+          domeGeo.rotateX(Math.PI / 2);
+          domeGeo.scale(1, 1, 0.32);
+          const dome = new THREE.Mesh(domeGeo, estopRedMat);
+          dome.position.set(0, 0, 18.6);
+          dome.userData.exportable = false;
+          swGroup.add(dome);
+
+          // Molded white turn-to-reset directional indicator arcs on top face
+          for (const startAng of [0.25, Math.PI + 0.25]) {
+            const arcGeo = new THREE.RingGeometry(
+              mushroomR * 0.48,
+              mushroomR * 0.58,
+              18,
+              1,
+              startAng,
+              Math.PI * 0.65,
+            );
+            const arc = new THREE.Mesh(arcGeo, selectorWhiteMat);
+            arc.position.set(0, 0, 24.75);
+            arc.userData.exportable = false;
+            swGroup.add(arc);
+          }
+        } else {
+          // Default 'push': Cylindrical Stainless Anti-Vandal Pushbutton Switch (IDEC YW / HBDS1-AGQ)
+          const collarBaseGeo = new THREE.CylinderGeometry(r * 1.15, r * 1.18, 1.6, 28);
+          collarBaseGeo.rotateX(Math.PI / 2);
+          const collarBase = new THREE.Mesh(collarBaseGeo, mats.chrome);
+          collarBase.position.set(0, 0, 1.5);
+          collarBase.userData.exportable = false;
+          swGroup.add(collarBase);
+
+          const collarRimGeo = new THREE.CylinderGeometry(r * 1.0, r * 1.15, 1.4, 28);
+          collarRimGeo.rotateX(Math.PI / 2);
+          const collarRim = new THREE.Mesh(collarRimGeo, mats.chrome);
+          collarRim.position.set(0, 0, 3.0);
+          collarRim.userData.exportable = false;
+          swGroup.add(collarRim);
+
+          const ledRingGeo = new THREE.RingGeometry(r * 0.72, r * 0.88, 28);
+          const ledRingMat = new THREE.MeshStandardMaterial({
+            color: ledColor,
+            emissive: ledColor,
+            emissiveIntensity: 0.45,
+            roughness: 0.22,
+            metalness: 0.05,
+          });
+          const ledRing = new THREE.Mesh(ledRingGeo, ledRingMat);
+          ledRing.position.set(0, 0, 3.74);
+          ledRing.userData.exportable = false;
+          swGroup.add(ledRing);
+
+          const capGeo = new THREE.CylinderGeometry(r * 0.70, r * 0.72, 1.3, 28);
+          capGeo.rotateX(Math.PI / 2);
+          const cap = new THREE.Mesh(capGeo, switchMats.buttonMetal);
+          cap.position.set(0, 0, 3.45);
+          cap.userData.exportable = false;
+          swGroup.add(cap);
+
+          const iconArcGeo = new THREE.RingGeometry(
+            r * 0.25,
+            r * 0.33,
+            24,
+            1,
+            Math.PI * 0.72,
+            Math.PI * 1.56,
+          );
+          const iconArc = new THREE.Mesh(iconArcGeo, switchMats.engrave);
+          iconArc.position.set(0, -r * 0.02, 4.13);
+          iconArc.userData.exportable = false;
+          swGroup.add(iconArc);
+
+          const iconStemGeo = new THREE.PlaneGeometry(Math.max(0.85, r * 0.095), r * 0.34);
+          const iconStem = new THREE.Mesh(iconStemGeo, switchMats.engrave);
+          iconStem.position.set(0, r * 0.21, 4.14);
+          iconStem.userData.exportable = false;
+          swGroup.add(iconStem);
+        }
 
         // 5. Interior sealing washer + 6-sided stainless hexagonal locking nut behind panel wall
         const nutThick = Math.max(3.4, r * 0.38);
@@ -1655,12 +1802,15 @@ export function buildElectricalEnclosureGroup(
           swGroup.add(rib);
         }
 
-        // 7. Translucent cobalt-blue polycarbonate rear contact housing cylinder + inner core
+        // 7. Rear contact housing cylinder + inner core
         const blueBodyLen = Math.max(11, r * 1.22);
         const blueCenterZ = -(t + barrelLen + blueBodyLen / 2);
         const blueBodyGeo = new THREE.CylinderGeometry(r * 0.91, r * 0.89, blueBodyLen, 24);
         blueBodyGeo.rotateX(Math.PI / 2);
-        const blueBody = new THREE.Mesh(blueBodyGeo, switchMats.blueBody);
+        const blueBody = new THREE.Mesh(
+          blueBodyGeo,
+          swStyle === 'emergency' ? estopRedMat : switchMats.blueBody,
+        );
         blueBody.position.set(0, 0, blueCenterZ);
         blueBody.userData.exportable = false;
         swGroup.add(blueBody);
@@ -1697,33 +1847,143 @@ export function buildElectricalEnclosureGroup(
         faceGroup.add(swGroup);
       }
 
-      // Subtle recessed internal cooling fan impeller behind the opening (leaves the cutout & 4 corner bolt holes fully clear!)
+      // MISUMI Axial Cooling Fan (OMRON R87F / MISUMI E-1238) & Louvered Air Filter (MISUMI E-SFG)
       for (const f of fans) {
         const rad = f.diameter / 2;
-        const fanSub = new THREE.Group();
-        fanSub.position.set(f.x, f.y, -(t + 10));
+        const filterStyle = f.filterStyle ?? 'fan_with_filter';
+        const showFanBody = filterStyle !== 'air_filter_only';
+        const showAirFilter = filterStyle === 'fan_with_filter' || filterStyle === 'air_filter_only';
+        const boltPitch = f.boltPitch ?? Math.round(f.diameter * 0.94);
+        const frameSpan = Math.max(f.diameter + 8, boltPitch + 10);
 
-        const hubGeo = new THREE.CylinderGeometry(rad * 0.28, rad * 0.28, 12, 20);
-        hubGeo.rotateX(Math.PI / 2);
-        const hub = new THREE.Mesh(hubGeo, mats.darkPlastic);
-        hub.userData.exportable = false;
-        fanSub.add(hub);
+        const fanAssembly = new THREE.Group();
+        fanAssembly.name =
+          filterStyle === 'air_filter_only'
+            ? `misumi_air_filter_${f.label}`
+            : `misumi_fan_assembly_${f.label}`;
+        fanAssembly.position.set(f.x, f.y, 0);
 
-        const bladeCount = 7;
-        const bladeGeo = new THREE.BoxGeometry(rad * 0.72, rad * 0.22, 2.2);
-        for (let b = 0; b < bladeCount; b++) {
-          const angle = (b / bladeCount) * Math.PI * 2;
-          const bladeHolder = new THREE.Group();
-          bladeHolder.rotation.z = angle;
-          const blade = new THREE.Mesh(bladeGeo, mats.darkPlastic);
-          blade.position.set(rad * 0.52, 0, 0);
-          blade.rotation.x = 0.42;
-          blade.userData.exportable = false;
-          bladeHolder.add(blade);
-          fanSub.add(bladeHolder);
+        // 4x Exterior M4 stainless mounting screws seated on the 4 corner bolt holes
+        const halfP = boltPitch / 2;
+        const screwGeo = new THREE.CylinderGeometry(3.2, 3.2, 1.8, 14);
+        screwGeo.rotateX(Math.PI / 2);
+        for (const [bx, by] of [
+          [-halfP, -halfP],
+          [halfP, -halfP],
+          [halfP, halfP],
+          [-halfP, halfP],
+        ] as const) {
+          const sc = new THREE.Mesh(screwGeo, mats.chrome);
+          sc.position.set(bx, by, showAirFilter ? 6.2 : 1.0);
+          sc.userData.exportable = false;
+          fanAssembly.add(sc);
         }
 
-        faceGroup.add(fanSub);
+        if (showFanBody) {
+          // Internal Die-Cast Axial Cooling Fan (OMRON R87F / MISUMI E-1238):
+          // Recessed neatly behind the panel wall so it never blocks the cutout geometry!
+          const fanDepth = Math.min(25, Math.max(14, sideDepth * 0.22));
+          const fanZ = -(t + fanDepth / 2 + 0.5);
+          const fanSub = new THREE.Group();
+          fanSub.position.set(0, 0, fanZ);
+
+          // Square outer frame walls (4 perimeter rails leaving circular bore open)
+          const railT = Math.max(3.5, (frameSpan - f.diameter) * 0.55);
+          const hRailGeo = new THREE.BoxGeometry(frameSpan, railT, fanDepth);
+          const vRailGeo = new THREE.BoxGeometry(railT, frameSpan - railT * 2, fanDepth);
+          for (const sy of [-1, 1]) {
+            const rMesh = new THREE.Mesh(hRailGeo, mats.darkPlastic);
+            rMesh.position.set(0, sy * (frameSpan / 2 - railT / 2), 0);
+            rMesh.userData.exportable = false;
+            fanSub.add(rMesh);
+          }
+          for (const sx of [-1, 1]) {
+            const rMesh = new THREE.Mesh(vRailGeo, mats.darkPlastic);
+            rMesh.position.set(sx * (frameSpan / 2 - railT / 2), 0, 0);
+            rMesh.userData.exportable = false;
+            fanSub.add(rMesh);
+          }
+
+          // Central brushless motor hub + 4 stator spider struts
+          const hubGeo = new THREE.CylinderGeometry(rad * 0.30, rad * 0.30, fanDepth * 0.72, 22);
+          hubGeo.rotateX(Math.PI / 2);
+          const hub = new THREE.Mesh(hubGeo, mats.darkPlastic);
+          hub.userData.exportable = false;
+          fanSub.add(hub);
+
+          const strutGeo = new THREE.BoxGeometry(rad * 1.9, 2.2, 2.0);
+          for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+            const strut = new THREE.Mesh(strutGeo, mats.darkPlastic);
+            strut.position.set(0, 0, -fanDepth * 0.38);
+            strut.rotation.z = ang;
+            strut.userData.exportable = false;
+            fanSub.add(strut);
+          }
+
+          // 7 swept axial impeller blades
+          const bladeCount = 7;
+          const bladeGeo = new THREE.BoxGeometry(rad * 0.68, rad * 0.24, 2.0);
+          for (let b = 0; b < bladeCount; b++) {
+            const angle = (b / bladeCount) * Math.PI * 2;
+            const bladeHolder = new THREE.Group();
+            bladeHolder.rotation.z = angle;
+            const blade = new THREE.Mesh(bladeGeo, mats.darkPlastic);
+            blade.position.set(rad * 0.56, 0, 1.2);
+            blade.rotation.x = 0.44;
+            blade.userData.exportable = false;
+            bladeHolder.add(blade);
+            fanSub.add(bladeHolder);
+          }
+
+          fanAssembly.add(fanSub);
+        }
+
+        if (showAirFilter) {
+          // MISUMI E-SFG Snap-On Louvered Shutter Air Filter Assembly:
+          // Outer chamfered ABS bezel frame + recessed dust-filter foam media + downward-angled louver slats
+          const hoodOuter = frameSpan + 6;
+          const hoodDepth = 7.2;
+          const borderW = Math.max(5.5, (hoodOuter - f.diameter * 0.9) * 0.5);
+          const innerSpan = Math.max(20, hoodOuter - borderW * 2);
+
+          // 4 outer bezel bars (top, bottom, left, right) seated flush on exterior panel face
+          const topBarGeo = new THREE.BoxGeometry(hoodOuter, borderW, hoodDepth);
+          const sideBarGeo = new THREE.BoxGeometry(borderW, innerSpan, hoodDepth);
+          for (const sy of [-1, 1]) {
+            const bar = new THREE.Mesh(topBarGeo, filterFrameMat);
+            bar.position.set(0, sy * (hoodOuter / 2 - borderW / 2), hoodDepth / 2);
+            bar.userData.exportable = false;
+            fanAssembly.add(bar);
+          }
+          for (const sx of [-1, 1]) {
+            const bar = new THREE.Mesh(sideBarGeo, filterFrameMat);
+            bar.position.set(sx * (hoodOuter / 2 - borderW / 2), 0, hoodDepth / 2);
+            bar.userData.exportable = false;
+            fanAssembly.add(bar);
+          }
+
+          // Dark reticulated polyurethane dust-filter media pad seated inside the bezel
+          const foamGeo = new THREE.BoxGeometry(innerSpan, innerSpan, 2.0);
+          const foam = new THREE.Mesh(foamGeo, filterFoamMat);
+          foam.position.set(0, 0, 1.4);
+          foam.userData.exportable = false;
+          fanAssembly.add(foam);
+
+          // Angled downward-sloping weather/dust louver slats across the intake opening
+          const slatCount = Math.max(5, Math.min(9, Math.round(innerSpan / 11)));
+          const slatPitch = innerSpan / (slatCount + 0.5);
+          const slatGeo = new THREE.BoxGeometry(innerSpan - 1.0, Math.min(7.5, slatPitch * 0.78), 1.6);
+          for (let s = 0; s < slatCount; s++) {
+            const sy = -innerSpan / 2 + slatPitch * (s + 0.75);
+            const slat = new THREE.Mesh(slatGeo, filterFrameMat);
+            slat.position.set(0, sy, 4.8);
+            slat.rotation.x = 0.52; // sloped downward outward to shed dust & water spray
+            slat.userData.exportable = false;
+            fanAssembly.add(slat);
+          }
+        }
+
+        faceGroup.add(fanAssembly);
       }
 
       parent.add(faceGroup);

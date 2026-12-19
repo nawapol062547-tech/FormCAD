@@ -544,5 +544,5 @@ export function buildExportBaseName(config: CadConfigSnapshot): string {
   const firstPlc = e.equipment.find((item) => item.enabled && item.type === 'plc');
   const plcTag =
     firstPlc && firstPlc.type === 'plc' ? `_${firstPlc.brand.toUpperCase()}` : '';
-  return `FormCAD_Enclosure_${Math.round(e.width)}x${Math.round(e.height)}x${Math.round(e.depth)}mm${plcTag}`;
+  return `FormCAD_ControlBox_${Math.round(e.width)}x${Math.round(e.height)}x${Math.round(e.depth)}mm${plcTag}`;
 }
