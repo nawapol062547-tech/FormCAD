@@ -1949,10 +1949,17 @@ test('generateEnclosureDrawing renders reference Title Block, overall dimensions
     assert.ok(sheet1.includes(required), `Sheet 1 SVG missing required Title Block element: ${required}`);
   }
 
-  // Verify overall dimensions & sheet thickness appear on Sheet 1
+  // Verify overall dimensions, wall thickness, and edge-to-hole/rect ordinates appear on Sheet 1
   const { width, height, depth, wallThickness } = DEFAULT_ENCLOSURE_PARAMS;
-  assert.ok(sheet1.includes(`${width} × ${height} × ${depth} mm`), 'Sheet 1 must show overall cabinet W×H×D');
-  assert.ok(sheet1.includes(`${wallThickness} mm`), 'Sheet 1 must show sheet wall thickness');
+  assert.ok(!sheet1.includes('CABINET SPECIFICATIONS'), 'Sheet 1 should not include right sidebar specification box');
+  assert.ok(!sheet1.includes('CUTOUT SUMMARY BY FACE'), 'Sheet 1 should not include right sidebar cutout summary box');
+  assert.ok(sheet1.includes(`>${width}<`), 'Sheet 1 must show overall cabinet width');
+  assert.ok(sheet1.includes(`>${height}<`), 'Sheet 1 must show overall cabinet height');
+  assert.ok(sheet1.includes(`>${depth}<`), 'Sheet 1 must show overall cabinet depth');
+  assert.ok(sheet1.includes(`t=${wallThickness} mm`), 'Sheet 1 must show sheet wall thickness');
+  assert.ok(sheet1.includes('2-Ø22'), 'Sheet 1 must show front switch hole size callout (2-Ø22)');
+  assert.ok(sheet1.includes('2-Ø20.5'), 'Sheet 1 must show side cable hole size callout (2-Ø20.5)');
+  assert.ok(!sheet1.includes('>133×83<'), 'Sheet 1 must not render WxH label inside rectangular cutouts');
 
   // Verify every hole's tag, size, and datum coordinates appear across the generated sheets
   const allSvg = doc.sheets.map((s) => s.svg).join('\n');
@@ -1975,7 +1982,6 @@ test('generateEnclosureDrawing paginates multi-face wide cabinet and collapses z
   assert.ok(widePreset, 'wide_double_door_600 preset should exist');
   const wideDoc = generateEnclosureDrawing(widePreset.params, 'sus304', { sheetSize: 'A3' });
   assert.ok(wideDoc.sheets.length >= 3, '3-face wide cabinet should paginate into Overview + Face Details + Hole Table');
-  assert.ok(wideDoc.sheets[0].svg.includes('Double Door'), 'Wide cabinet sheet 1 should indicate Double Door');
   assert.ok(wideDoc.sheets[0].svg.includes('A3'), 'Sheet size A3 should be rendered in Title Block');
   wideDoc.sheets.forEach((s, idx) => {
     assert.ok(

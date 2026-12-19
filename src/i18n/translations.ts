@@ -658,10 +658,10 @@ const EN: Translations = {
   summaryEnclosure: (w, h, d, plc, rect, fan, sw, cable) => {
     const parts = [`${w} × ${h} × ${d} mm`];
     if (plc > 0) parts.push(`${plc} PLC`);
-    if (rect > 0) parts.push(`${rect} rect`);
-    if (fan > 0) parts.push(`${fan} fan`);
-    if (sw > 0) parts.push(`${sw} switches`);
-    if (cable > 0) parts.push(`${cable} cables`);
+    if (rect > 0) parts.push(`${rect} ${rect === 1 ? 'rect' : 'rects'}`);
+    if (fan > 0) parts.push(`${fan} ${fan === 1 ? 'fan' : 'fans'}`);
+    if (sw > 0) parts.push(`${sw} ${sw === 1 ? 'switch' : 'switches'}`);
+    if (cable > 0) parts.push(`${cable} ${cable === 1 ? 'cable' : 'cables'}`);
     return parts.join(' · ');
   },
 

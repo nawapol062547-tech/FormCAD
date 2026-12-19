@@ -36,6 +36,23 @@ interface DrawingPreviewModalProps {
   onMetaChange: (next: DrawingTitleBlockMeta) => void;
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeFilenamePart(raw: string, fallback: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, '_');
+  return cleaned || fallback;
+}
+
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -63,12 +80,20 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
   const [zoomPct, setZoomPct] = useState<number | 'fit'>('fit');
   const [showMetaPanel, setShowMetaPanel] = useState(true);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [qtyDraft, setQtyDraft] = useState<string>(String(meta.quantity));
+  const qtyFocusedRef = useRef(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const drawingDoc = useMemo(
     () => generateEnclosureDrawing(params, materialId, meta, layout),
     [params, materialId, meta, layout],
   );
+
+  useEffect(() => {
+    if (!qtyFocusedRef.current) {
+      setQtyDraft(String(meta.quantity));
+    }
+  }, [meta.quantity]);
 
   useEffect(() => {
     if (activeSheetIdx >= drawingDoc.sheets.length) {
@@ -105,10 +130,12 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
     onMetaChange({ ...meta, [key]: value });
   };
 
+  const safeDrawingNo = sanitizeFilenamePart(meta.drawingNumber, 'Draw1');
+
   const handleDownloadSvg = () => {
     const suffix =
       drawingDoc.sheets.length > 1 ? `_S${activeSheet.sheetNumber}` : '';
-    const filename = `${exportBaseName}_${meta.drawingNumber || 'Draw1'}${suffix}.svg`;
+    const filename = `${exportBaseName}_${safeDrawingNo}${suffix}.svg`;
     const blob = new Blob([activeSheet.svg], { type: 'image/svg+xml;charset=utf-8' });
     downloadBlob(blob, filename);
     setExportStatus(`${t.exportSuccessPrefix} ${filename}`);
@@ -146,7 +173,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
       if (!pngBlob) return;
       const suffix =
         drawingDoc.sheets.length > 1 ? `_S${activeSheet.sheetNumber}` : '';
-      const filename = `${exportBaseName}_${meta.drawingNumber || 'Draw1'}${suffix}.png`;
+      const filename = `${exportBaseName}_${safeDrawingNo}${suffix}.png`;
       downloadBlob(pngBlob, filename);
       setExportStatus(`${t.exportSuccessPrefix} ${filename}`);
     } catch {
@@ -156,7 +183,14 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
 
   const handlePrintPdf = () => {
     const win = window.open('', '_blank', 'width=1280,height=900');
-    if (!win) return;
+    if (!win) {
+      setExportStatus(
+        lang === 'th'
+          ? 'เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up แล้วลองใหม่'
+          : 'Print popup blocked by browser. Please allow popups and retry.',
+      );
+      return;
+    }
     const pageSize = meta.sheetSize === 'A3' ? 'A3 landscape' : 'A4 landscape';
     const pagesHtml = drawingDoc.sheets
       .map(
@@ -165,12 +199,14 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
       )
       .join('\n');
 
+    const safeTitle = escapeHtml(`${meta.drawingNumber || 'Draw1'} — ${exportBaseName}`);
+
     win.document.open();
     win.document.write(`<!DOCTYPE html>
 <html lang="${lang}">
 <head>
   <meta charset="utf-8" />
-  <title>${meta.drawingNumber || 'Draw1'} — ${exportBaseName}</title>
+  <title>${safeTitle}</title>
   <style>
     @page { size: ${pageSize}; margin: 0; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -202,8 +238,16 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 1024 * 1024) return;
+    if (file.size > 1024 * 1024) {
+      setExportStatus(
+        lang === 'th'
+          ? 'ไฟล์โลโก้ต้องมีขนาดไม่เกิน 1 MB'
+          : 'Logo image must be 1 MB or smaller.',
+      );
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
@@ -211,7 +255,6 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
       }
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   return (
@@ -224,12 +267,12 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
     >
       <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#11141B] shadow-2xl overflow-hidden">
         {/* Top Modal Header & Export Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#11141B] shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <h2 className="text-[14.5px] font-semibold text-[#14171F] dark:text-[#F3F4F6] truncate">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#11141B] shrink-0 overflow-x-auto">
+          <div className="flex items-center gap-2 min-w-0 shrink">
+            <h2 className="text-[13.5px] font-semibold text-[#14171F] dark:text-[#F3F4F6] truncate">
               {t.drawingModalTitle}
             </h2>
-            <span className="hidden md:inline-flex items-center rounded-md bg-[#F4F5F7] dark:bg-[#191D26] px-2 py-0.5 text-[11.5px] font-mono-num text-[#555E6F] dark:text-[#9CA3B5]">
+            <span className="hidden xl:inline-flex items-center rounded-md bg-[#F4F5F7] dark:bg-[#191D26] px-2 py-0.5 text-[11px] font-mono-num text-[#555E6F] dark:text-[#9CA3B5] whitespace-nowrap shrink-0">
               {meta.sheetSize} · {activeSheet.scaleText} · {drawingDoc.holes.length} {t.drawingFeaturesUnit}
             </span>
           </div>
@@ -237,7 +280,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
           {/* Sheet Tabs */}
           {drawingDoc.sheets.length > 1 && (
             <div
-              className="flex items-center gap-1 rounded-lg bg-[#F4F5F7] dark:bg-[#171B24] p-0.5"
+              className="flex items-center gap-0.5 rounded-lg bg-[#F4F5F7] dark:bg-[#171B24] p-0.5 shrink-0"
               role="tablist"
               aria-label="Drawing sheets"
             >
@@ -251,7 +294,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
                     aria-selected={active}
                     data-testid={`drawing-sheet-tab-${s.sheetNumber}`}
                     onClick={() => setActiveSheetIdx(idx)}
-                    className={`px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors whitespace-nowrap ${
+                    className={`px-2 py-1 rounded-md text-[11.5px] font-medium transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-white dark:bg-[#242A37] text-[#14171F] dark:text-[#F3F4F6] shadow-xs'
                         : 'text-[#6B7280] dark:text-[#8E96A8] hover:text-[#14171F] dark:hover:text-white'
@@ -265,7 +308,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
           )}
 
           {/* Zoom + Export Controls */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <div className="hidden sm:flex items-center rounded-lg border border-black/[0.08] dark:border-white/[0.10] bg-[#F8F9FB] dark:bg-[#151922] p-0.5">
               <button
                 type="button"
@@ -300,21 +343,22 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
               type="button"
               onClick={() => setShowMetaPanel((v) => !v)}
               aria-pressed={showMetaPanel}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap ${
+              title={t.drawingTitleBlockBtn}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap ${
                 showMetaPanel
                   ? 'border-[#2563EB]/40 bg-[#2563EB]/10 text-[#1D4ED8] dark:text-[#60A5FA]'
                   : 'border-black/[0.10] dark:border-white/[0.12] text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F4F5F7] dark:hover:bg-[#1A1F2B]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">{t.drawingTitleBlockBtn}</span>
+              <span className="hidden xl:inline">{t.drawingTitleBlockBtn}</span>
             </button>
 
             <button
               type="button"
               data-testid="drawing-export-svg-btn"
               onClick={handleDownloadSvg}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
             >
               <FileCode2 className="w-3.5 h-3.5" />
               <span>SVG</span>
@@ -324,7 +368,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
               type="button"
               data-testid="drawing-export-png-btn"
               onClick={handleDownloadPng}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.10] dark:border-white/[0.12] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] transition-colors whitespace-nowrap"
             >
               <ImageIcon className="w-3.5 h-3.5" />
               <span>PNG</span>
@@ -334,7 +378,7 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
               type="button"
               data-testid="drawing-print-pdf-btn"
               onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-3 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-2.5 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>{t.drawingPrintPdfBtn}</span>
@@ -355,28 +399,54 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
         {/* Body: Live SVG Preview + Optional Title Block Editor Sidebar */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
           {/* Vector Drawing Canvas */}
-          <div className="flex-1 min-h-0 overflow-auto bg-[#E5E7EB] dark:bg-[#090B10] p-3 sm:p-5 flex items-start justify-center relative">
+          <div
+            data-testid="drawing-canvas-viewport"
+            className={`flex-1 min-h-0 bg-[#E5E7EB] dark:bg-[#090B10] p-3 sm:p-4 relative ${
+              zoomPct === 'fit' ? 'overflow-hidden' : 'overflow-auto'
+            }`}
+          >
             {exportStatus && (
               <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-1.5 rounded-lg bg-[#14171F] text-white px-3.5 py-2 text-xs font-medium shadow-lg">
                 <Download className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{exportStatus}</span>
               </div>
             )}
-            <div
-              data-testid="drawing-svg-container"
-              className="bg-white shadow-[0_12px_36px_rgba(0,0,0,0.18)] border border-black/15"
-              style={
-                zoomPct === 'fit'
-                  ? { width: '100%', maxWidth: '1120px', aspectRatio: '1188 / 840' }
-                  : { width: `${Math.round((1188 * zoomPct) / 100)}px`, flexShrink: 0 }
-              }
-              dangerouslySetInnerHTML={{
-                __html: activeSheet.svg.replace(
-                  '<svg ',
-                  '<svg style="width:100%;height:auto;display:block;" ',
-                ),
-              }}
-            />
+            {zoomPct === 'fit' ? (
+              <div
+                className="w-full h-full flex items-center justify-center"
+                style={{ containerType: 'size' }}
+              >
+                <div
+                  data-testid="drawing-svg-container"
+                  className="bg-white shadow-[0_12px_36px_rgba(0,0,0,0.18)] border border-black/15"
+                  style={{
+                    width: 'min(100cqw, calc(100cqh * 1188 / 840))',
+                    height: 'min(100cqh, calc(100cqw * 840 / 1188))',
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: activeSheet.svg.replace(
+                      '<svg ',
+                      '<svg style="width:100%;height:100%;display:block;" ',
+                    ),
+                  }}
+                />
+              </div>
+            ) : (
+              <div
+                data-testid="drawing-svg-container"
+                className="mx-auto bg-white shadow-[0_12px_36px_rgba(0,0,0,0.18)] border border-black/15"
+                style={{
+                  width: `${Math.round((1188 * zoomPct) / 100)}px`,
+                  aspectRatio: '1188 / 840',
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: activeSheet.svg.replace(
+                    '<svg ',
+                    '<svg style="width:100%;height:100%;display:block;" ',
+                  ),
+                }}
+              />
+            )}
           </div>
 
           {/* Title Block Metadata Editor Sidebar */}
@@ -432,13 +502,36 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
                       Q&apos;ty (Pcs.)
                     </span>
                     <input
-                      type="number"
-                      min={1}
-                      max={9999}
-                      value={meta.quantity}
-                      onChange={(e) =>
-                        updateField('quantity', Math.max(1, Math.round(Number(e.target.value) || 1)))
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Quantity (Pcs.)"
+                      value={qtyDraft}
+                      onFocus={() => {
+                        qtyFocusedRef.current = true;
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (!/^\d*$/.test(raw)) return;
+                        setQtyDraft(raw);
+                        if (raw !== '') {
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            updateField('quantity', Math.min(9999, Math.round(parsed)));
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        qtyFocusedRef.current = false;
+                        const parsed = Number(qtyDraft);
+                        const clamped =
+                          Number.isFinite(parsed) && parsed >= 1
+                            ? Math.min(9999, Math.round(parsed))
+                            : 1;
+                        setQtyDraft(String(clamped));
+                        if (clamped !== meta.quantity) {
+                          updateField('quantity', clamped);
+                        }
+                      }}
                       className="w-full rounded-md bg-[#F4F5F7] dark:bg-[#191D26] border border-transparent focus:border-[#2563EB] px-2.5 py-1.5 text-[12.5px] font-mono-num text-[#14171F] dark:text-[#F3F4F6] focus:outline-none"
                     />
                   </label>
