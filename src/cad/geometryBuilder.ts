@@ -12,12 +12,9 @@ import {
   createRectHolePath,
   type BuildMaterials,
 } from './geometryMaterials';
-import {
-  CABINET_FACE_ORDER,
-  ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM,
-} from './presets';
+import { CABINET_FACE_ORDER } from './presets';
 import { dedupeLoop2D, triangulateCCW } from './triangulation';
-import { clampNum, computeEnclosureLayout } from './validation';
+import { clampNum, computeEnclosureLayout, resolveRearDoorConfig } from './validation';
 import type {
   CabinetFaceId,
   EnclosureParams,
@@ -565,6 +562,12 @@ function createFaceBasisGroup(
       vAxis = new THREE.Vector3(0, 1, 0);
       nAxis = new THREE.Vector3(0, 0, 1);
       break;
+    case 'rear':
+      origin = new THREE.Vector3(0, H / 2, zRear);
+      uAxis = new THREE.Vector3(-1, 0, 0);
+      vAxis = new THREE.Vector3(0, 1, 0);
+      nAxis = new THREE.Vector3(0, 0, -1);
+      break;
     case 'right':
       origin = new THREE.Vector3(W / 2, H / 2, bodyCenterZ);
       uAxis = new THREE.Vector3(0, 0, -1);
@@ -601,9 +604,9 @@ function createFaceBasisGroup(
  * Builds the Machine Electrical Control Enclosure in 1:1 millimeter coordinates:
  * - 1 single monolithic 5-sided cabinet solid with adjustable outer edge fillet (default 2 mm)
  * - Customizable PLC, Plain Rect, Switch, Bare Cable, and Cooling Fan (+ 4 corner bolt holes)
- *   cutouts on ANY of the 5 monolithic faces
+ *   cutouts on ALL 6 faces including the hinged Rear Door
  * - Thick folded-pan rear hinged door separated by a crisp 2 mm perimeter reveal gap
- * - Automatic center-opening DOUBLE DOORS when width > 500 mm
+ * - Configurable Single / Double / Auto (>500 mm) / None rear door mode, hinge side, and handle style
  * - Concealed internal hinges mounted strictly INSIDE the cabinet
  */
 export function buildElectricalEnclosureGroup(
@@ -632,11 +635,13 @@ export function buildElectricalEnclosureGroup(
   const doorGap = 2.0;
   const centerGap = 2.0;
   const doorT = clampNum(params.rearCoverThickness, 2.0, Math.min(45, D * 0.35));
-  const isDoubleDoor = W > ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM;
+  const rearCfg = resolveRearDoorConfig(params);
+  const hasRearDoor = rearCfg.hasDoor;
+  const isDoubleDoor = rearCfg.isDoubleDoor;
 
   const zFront = D / 2;
   const frontInnerZ = zFront - t;
-  const rearBodyZ = -D / 2 + doorT + doorGap;
+  const rearBodyZ = hasRearDoor ? -D / 2 + doorT + doorGap : -D / 2;
   const bodyDepth = Math.max(20, zFront - rearBodyZ);
   const sideDepth = Math.max(20, frontInnerZ - rearBodyZ);
   const innerH = Math.max(10, H - 2 * t);
@@ -647,18 +652,21 @@ export function buildElectricalEnclosureGroup(
     Math.min(12, W * 0.12, H * 0.12, bodyDepth * 0.18),
   );
 
-  // --- 1. PROTRUDING SEALING LIP & CUTOUT CONTOURS ACROSS ALL 5 MONOLITHIC FACES ---
+  // --- 1. PROTRUDING SEALING LIP & CUTOUT CONTOURS ACROSS ALL 6 FACES (5 BODY + REAR DOOR) ---
   const gasketThick = clampNum(Math.min(6.0, doorT - t - 2.5), 2.5, 6.0);
   const zGasketFace = -D / 2 + t + 0.15 + gasketThick;
   const rawLipProj = rearBodyZ - (zGasketFace + 0.35);
-  const lipProtrusion = clampNum(rawLipProj, 0, Math.max(0, doorT + doorGap - t - 3.0));
-  const useGutter = bodyDepth >= 45 && W >= 120 && H >= 120 && lipProtrusion >= 2.0;
+  const lipProtrusion = hasRearDoor
+    ? clampNum(rawLipProj, 0, Math.max(0, doorT + doorGap - t - 3.0))
+    : 0;
+  const useGutter = hasRearDoor && bodyDepth >= 45 && W >= 120 && H >= 120 && lipProtrusion >= 2.0;
   const gWidth = useGutter ? clampNum(Math.min(18.5, W * 0.065, H * 0.065), 13.5, 18.5) : 0;
   const lipT = useGutter ? clampNum(Math.max(2.6, t), 2.6, 4.2) : 0;
-  const rearGutterMargin = t + 3;
+  const rearGutterMargin = useGutter ? t + 3 : 0;
   const safeMargin = Math.max(t + 3, edgeFillet + 2.5);
   const faceHoleContours: Record<CabinetFaceId, THREE.Vector2[][]> = {
     front: [],
+    rear: [],
     left: [],
     right: [],
     top: [],
@@ -667,6 +675,7 @@ export function buildElectricalEnclosureGroup(
 
   const acceptedRectsByFace: Record<CabinetFaceId, RectCutout2D[]> = {
     front: [],
+    rear: [],
     left: [],
     right: [],
     top: [],
@@ -674,6 +683,7 @@ export function buildElectricalEnclosureGroup(
   };
   const acceptedHolesByFace: Record<CabinetFaceId, Hole2D[]> = {
     front: [],
+    rear: [],
     left: [],
     right: [],
     top: [],
@@ -997,17 +1007,22 @@ export function buildElectricalEnclosureGroup(
     root.add(hGroup);
   };
 
-  if (showHardware) {
+  const singleDoorWorldHingeSide: 'left' | 'right' =
+    rearCfg.hingeSide === 'left' ? 'right' : 'left';
+
+  if (showHardware && hasRearDoor) {
     hingeYs.forEach((hy, idx) => {
-      addMisumiCabinetHinge('left', hy, idx);
       if (isDoubleDoor) {
+        addMisumiCabinetHinge('left', hy, idx);
         addMisumiCabinetHinge('right', hy, idx);
+      } else {
+        addMisumiCabinetHinge(singleDoorWorldHingeSide, hy, idx);
       }
     });
   }
 
-  // Helper: Industrial Recessed Chrome Swing-Handle Latch (outer bezel + L-lever + inner cam)
-  const addIndustrialSwingHandle = (
+  // Helper: Configurable Rear Door Handle / Latch Hardware (preview only, never exported)
+  const addDoorHandleHardware = (
     pivot: THREE.Group,
     hx: number,
     hy: number,
@@ -1016,44 +1031,94 @@ export function buildElectricalEnclosureGroup(
     leverDirX: number,
     namePrefix: string,
   ) => {
+    if (rearCfg.handleType === 'none') return;
+
     const handleGroup = new THREE.Group();
     handleGroup.name = namePrefix;
 
-    // Brushed chrome rectangular recessed escutcheon bezel
-    const bezelGeo = new THREE.BoxGeometry(24, 72, 3.0);
-    const bezel = new THREE.Mesh(bezelGeo, mats.chrome);
-    bezel.position.set(hx, hy, outerZ - 1.2);
-    bezel.userData.exportable = false;
-    handleGroup.add(bezel);
+    if (rearCfg.handleType === 't_handle') {
+      // Industrial Chrome T-Handle Compression Latch
+      const cupGeo = new THREE.CylinderGeometry(18, 19, 3.2, 24);
+      cupGeo.rotateX(Math.PI / 2);
+      const cup = new THREE.Mesh(cupGeo, mats.chrome);
+      cup.position.set(hx, hy, outerZ - 1.4);
+      cup.userData.exportable = false;
+      handleGroup.add(cup);
 
-    // Recessed inner dark pocket
-    const pocketGeo = new THREE.BoxGeometry(16, 60, 1.4);
-    const pocket = new THREE.Mesh(pocketGeo, mats.darkPlastic);
-    pocket.position.set(hx, hy, outerZ - 2.3);
-    pocket.userData.exportable = false;
-    handleGroup.add(pocket);
+      const recessGeo = new THREE.CylinderGeometry(14, 14, 1.4, 24);
+      recessGeo.rotateX(Math.PI / 2);
+      const recess = new THREE.Mesh(recessGeo, mats.darkPlastic);
+      recess.position.set(hx, hy, outerZ - 2.6);
+      recess.userData.exportable = false;
+      handleGroup.add(recess);
 
-    // Cylinder key-lock boss at lower half of escutcheon
-    const lockGeo = new THREE.CylinderGeometry(5.5, 5.5, 3.2, 16);
-    lockGeo.rotateX(Math.PI / 2);
-    const lockCyl = new THREE.Mesh(lockGeo, mats.chrome);
-    lockCyl.position.set(hx, hy - 16, outerZ - 2.8);
-    lockCyl.userData.exportable = false;
-    handleGroup.add(lockCyl);
+      const stemGeo = new THREE.CylinderGeometry(5.2, 5.2, 18, 18);
+      stemGeo.rotateX(Math.PI / 2);
+      const stem = new THREE.Mesh(stemGeo, mats.chrome);
+      stem.position.set(hx, hy, outerZ - 11);
+      stem.userData.exportable = false;
+      handleGroup.add(stem);
 
-    // Chrome L-shaped swing handle stem & grip lever
-    const stemGeo = new THREE.BoxGeometry(10, 12, 16);
-    const stem = new THREE.Mesh(stemGeo, mats.chrome);
-    stem.position.set(hx, hy + 10, outerZ - 9.5);
-    stem.userData.exportable = false;
-    handleGroup.add(stem);
+      const tBarGeo = new THREE.BoxGeometry(62, 11, 9);
+      const tBar = new THREE.Mesh(tBarGeo, mats.chrome);
+      tBar.position.set(hx, hy, outerZ - 20);
+      tBar.userData.exportable = false;
+      handleGroup.add(tBar);
+    } else if (rearCfg.handleType === 'cam_lock') {
+      // Compact Stainless Quarter-Turn Cam Lock
+      const flangeGeo = new THREE.CylinderGeometry(13.5, 14.5, 2.8, 24);
+      flangeGeo.rotateX(Math.PI / 2);
+      const flange = new THREE.Mesh(flangeGeo, mats.chrome);
+      flange.position.set(hx, hy, outerZ - 1.3);
+      flange.userData.exportable = false;
+      handleGroup.add(flange);
 
-    const gripLen = 46;
-    const gripGeo = new THREE.BoxGeometry(gripLen, 11, 8.5);
-    const grip = new THREE.Mesh(gripGeo, mats.chrome);
-    grip.position.set(hx + leverDirX * (gripLen * 0.42), hy + 10, outerZ - 16.5);
-    grip.userData.exportable = false;
-    handleGroup.add(grip);
+      const coreGeo = new THREE.CylinderGeometry(8.5, 8.5, 3.6, 20);
+      coreGeo.rotateX(Math.PI / 2);
+      const core = new THREE.Mesh(coreGeo, mats.hingeMetal);
+      core.position.set(hx, hy, outerZ - 2.6);
+      core.userData.exportable = false;
+      handleGroup.add(core);
+
+      const slotGeo = new THREE.BoxGeometry(10, 2.2, 1.4);
+      const slot = new THREE.Mesh(slotGeo, mats.darkPlastic);
+      slot.position.set(hx, hy, outerZ - 4.3);
+      slot.userData.exportable = false;
+      handleGroup.add(slot);
+    } else {
+      // Default: Industrial Recessed Chrome Swing-Handle Latch (outer bezel + L-lever + cylinder lock)
+      const bezelGeo = new THREE.BoxGeometry(24, 72, 3.0);
+      const bezel = new THREE.Mesh(bezelGeo, mats.chrome);
+      bezel.position.set(hx, hy, outerZ - 1.2);
+      bezel.userData.exportable = false;
+      handleGroup.add(bezel);
+
+      const pocketGeo = new THREE.BoxGeometry(16, 60, 1.4);
+      const pocket = new THREE.Mesh(pocketGeo, mats.darkPlastic);
+      pocket.position.set(hx, hy, outerZ - 2.3);
+      pocket.userData.exportable = false;
+      handleGroup.add(pocket);
+
+      const lockGeo = new THREE.CylinderGeometry(5.5, 5.5, 3.2, 16);
+      lockGeo.rotateX(Math.PI / 2);
+      const lockCyl = new THREE.Mesh(lockGeo, mats.chrome);
+      lockCyl.position.set(hx, hy - 16, outerZ - 2.8);
+      lockCyl.userData.exportable = false;
+      handleGroup.add(lockCyl);
+
+      const stemGeo = new THREE.BoxGeometry(10, 12, 16);
+      const stem = new THREE.Mesh(stemGeo, mats.chrome);
+      stem.position.set(hx, hy + 10, outerZ - 9.5);
+      stem.userData.exportable = false;
+      handleGroup.add(stem);
+
+      const gripLen = 46;
+      const gripGeo = new THREE.BoxGeometry(gripLen, 11, 8.5);
+      const grip = new THREE.Mesh(gripGeo, mats.chrome);
+      grip.position.set(hx + leverDirX * (gripLen * 0.42), hy + 10, outerZ - 16.5);
+      grip.userData.exportable = false;
+      handleGroup.add(grip);
+    }
 
     // Interior galvanized steel locking cam-latch tongue (visible when door opens)
     const camHubGeo = new THREE.CylinderGeometry(5, 5, 10, 14);
@@ -1072,10 +1137,23 @@ export function buildElectricalEnclosureGroup(
     pivot.add(handleGroup);
   };
 
-  // --- 3. THICK FOLDED-PAN REAR DOOR(S) WITH ASTRAGAL / NOTCHED OVERLAP & PU GASKET ---
+  // Track rear door pivots + their leaf-local hardware so PLC/switches/fans rotate WITH the hinged door
+  const rearLeafHardwareTargets: Array<{
+    pivot: THREE.Group;
+    localCenterX: number;
+    plcs: RectCutout2D[];
+    switches: Hole2D[];
+    fans: Hole2D[];
+  }> = [];
+
+  // --- 3. THICK FOLDED-PAN REAR DOOR(S) WITH ASTRAGAL / NOTCHED OVERLAP, CUTOUTS & PU GASKET ---
   // Pivot is positioned EXACTLY on the coaxial MISUMI hinge pin axis (pivotX, 0, hingePivotZ)
-  const addDoorLeaf = (side: 'single' | 'left' | 'right', leafW: number) => {
-    const isRight = side === 'right';
+  const addDoorLeaf = (
+    side: 'single' | 'left' | 'right',
+    leafW: number,
+    worldHingeSide: 'left' | 'right',
+  ) => {
+    const isRight = worldHingeSide === 'right';
     const pivot = new THREE.Group();
     pivot.name = isRight ? 'rear_door_right_pivot' : 'rear_door_left_pivot';
     const pivotX = isRight ? W / 2 - pinInsetX : -W / 2 + pinInsetX;
@@ -1088,6 +1166,50 @@ export function buildElectricalEnclosureGroup(
     const centerStyle: 'plain' | 'astragal' | 'overlap_notch' =
       side === 'single' ? 'plain' : side === 'right' ? 'astragal' : 'overlap_notch';
 
+    // Partition accepted rear-face cutouts onto this door leaf in leaf-local (u, v) coordinates
+    const leafCenterU =
+      side === 'single' ? 0 : side === 'right' ? -(centerGap / 2 + leafW / 2) : centerGap / 2 + leafW / 2;
+    const doorPanWall = clampNum(t, 1.2, Math.min(doorT * 0.35, leafW * 0.15));
+    const leafEffFillet = clampNum(edgeFillet, 0, Math.min(8, doorT * 0.32));
+    const leafSafeEdge = Math.max(doorPanWall + 2.5, leafEffFillet + 2.0);
+    const leafMinU = -leafW / 2 + leafSafeEdge;
+    const leafMaxU = leafW / 2 - leafSafeEdge;
+    const leafMinV = -H / 2 + leafSafeEdge;
+    const leafMaxV = H / 2 - leafSafeEdge;
+
+    const leafRects: RectCutout2D[] = [];
+    const leafHoles: Hole2D[] = [];
+    const leafContours: THREE.Vector2[][] = [];
+
+    for (const r of acceptedRectsByFace.rear) {
+      const lu = r.centerX - leafCenterU;
+      const lLeft = lu - r.width / 2;
+      const lRight = lu + r.width / 2;
+      if (lLeft > leafMinU && lRight < leafMaxU && r.bottom > leafMinV && r.top < leafMaxV) {
+        leafRects.push({
+          ...r,
+          centerX: lu,
+          left: lLeft,
+          right: lRight,
+        });
+        leafContours.push(sampleRectHoleCW(lu, r.centerY, r.width, r.height, r.cornerRadius, 4));
+      }
+    }
+    for (const h of acceptedHolesByFace.rear) {
+      const lu = h.x - leafCenterU;
+      const rad = h.diameter / 2;
+      if (
+        lu - rad > leafMinU &&
+        lu + rad < leafMaxU &&
+        h.y - rad > leafMinV &&
+        h.y + rad < leafMaxV
+      ) {
+        leafHoles.push({ ...h, x: lu });
+        const circleSegs = h.kind === 'fan' ? 32 : h.kind === 'fan_bolt' ? 14 : 24;
+        leafContours.push(sampleCircleHoleCW(lu, h.y, rad, circleSegs));
+      }
+    }
+
     const doorGeo = createThickDoorLeafGeometry(
       leafW,
       H,
@@ -1095,17 +1217,18 @@ export function buildElectricalEnclosureGroup(
       t,
       edgeFillet,
       centerStyle,
-      (w, h, depth, panT, fillet) =>
+      (w, h, depth, panT, fillet, frontHoleContours) =>
         createMonolithicFiveSidedCabinetGeometry(
           w,
           h,
           0,
           depth,
           panT,
-          { front: [], left: [], right: [], top: [], bottom: [] },
+          { front: frontHoleContours, rear: [], left: [], right: [], top: [], bottom: [] },
           fillet,
           false,
         ),
+      leafContours,
     );
     const localCenterX = isRight ? -leafW / 2 + pinInsetX : leafW / 2 - pinInsetX;
     doorGeo.translate(localCenterX, 0, -pinOffsetZ);
@@ -1119,7 +1242,16 @@ export function buildElectricalEnclosureGroup(
 
     const doorBrep = includeAnalyticBrep
       ? transformAnalyticBrepSolid(
-          buildDoorLeafAnalyticBrep(leafW, H, doorT, t, edgeFillet, centerStyle),
+          buildDoorLeafAnalyticBrep(
+            leafW,
+            H,
+            doorT,
+            t,
+            edgeFillet,
+            centerStyle,
+            leafRects,
+            leafHoles,
+          ),
           new THREE.Matrix4().makeTranslation(localCenterX, 0, -pinOffsetZ),
         )
       : undefined;
@@ -1132,8 +1264,7 @@ export function buildElectricalEnclosureGroup(
       analyticBrep: doorBrep,
     });
 
-    // Door-side preview hardware (MISUMI hinge leaves, PU foam gasket, chrome swing handle)
-    // Only rendered when showHardware (อุปกรณ์จำลอง) is enabled
+    // Door-side preview hardware (MISUMI hinge leaves, PU foam gasket, handle/latch, door-mounted equipment)
     if (showHardware && hingeAssets) {
       const wallSideSign = isRight ? 1 : -1;
       const doorWallInnerLocalX = wallSideSign * (pinInsetX - t);
@@ -1226,18 +1357,22 @@ export function buildElectricalEnclosureGroup(
         pivot.add(gasketMesh);
       }
 
-      // Industrial Recessed Chrome Swing-Handle Latches
+      // Configurable Rear Door Handle / Latch
       const outerFaceZ = -pinOffsetZ;
       const innerFaceZ = t - pinOffsetZ;
       if (side === 'single') {
-        const handleX = leafW - pinInsetX - Math.min(44, leafW * 0.16);
-        addIndustrialSwingHandle(
+        const handleInset = Math.min(44, leafW * 0.16);
+        const handleX = isRight
+          ? -(leafW - pinInsetX - handleInset)
+          : leafW - pinInsetX - handleInset;
+        const leverDirX = isRight ? 1 : -1;
+        addDoorHandleHardware(
           pivot,
           handleX,
           H * 0.46,
           outerFaceZ,
           innerFaceZ,
-          -1,
+          leverDirX,
           'door_swing_handle_single',
         );
       } else {
@@ -1247,7 +1382,7 @@ export function buildElectricalEnclosureGroup(
           : leafW - pinInsetX - handleOffsetFromCenter;
         // Lever points outward away from center seam (matching real double-door industrial handles)
         const leverDirX = isRight ? 1 : -1;
-        addIndustrialSwingHandle(
+        addDoorHandleHardware(
           pivot,
           handleX,
           H * 0.44,
@@ -1257,17 +1392,32 @@ export function buildElectricalEnclosureGroup(
           `door_swing_handle_${side}`,
         );
       }
+
+      const leafPlcs = leafRects.filter((r) => r.kind === 'plc');
+      const leafSwitches = leafHoles.filter((h) => h.kind === 'switch');
+      const leafFans = leafHoles.filter((h) => h.kind === 'fan');
+      if (leafPlcs.length > 0 || leafSwitches.length > 0 || leafFans.length > 0) {
+        rearLeafHardwareTargets.push({
+          pivot,
+          localCenterX,
+          plcs: leafPlcs,
+          switches: leafSwitches,
+          fans: leafFans,
+        });
+      }
     }
 
     root.add(pivot);
   };
 
-  if (isDoubleDoor) {
-    const leafW = (W - centerGap) / 2;
-    addDoorLeaf('left', leafW);
-    addDoorLeaf('right', leafW);
-  } else {
-    addDoorLeaf('single', W);
+  if (hasRearDoor) {
+    if (isDoubleDoor) {
+      const leafW = (W - centerGap) / 2;
+      addDoorLeaf('left', leafW, 'left');
+      addDoorLeaf('right', leafW, 'right');
+    } else {
+      addDoorLeaf('single', W, singleDoorWorldHingeSide);
+    }
   }
 
   // --- 4. OPTIONAL PREVIEW-ONLY INDUSTRIAL HARDWARE ON ALL 5 FACES (NEVER EXPORTED) ---
@@ -1316,14 +1466,44 @@ export function buildElectricalEnclosureGroup(
     const ledRingPalette = [0x22c55e, 0xef4444, 0x3b82f6, 0xf59e0b, 0x06b6d4, 0xe2e8f0];
     let switchColorIdx = 0;
 
+    const hardwareTargets: Array<{
+      parent: THREE.Group;
+      faceGroup: THREE.Group;
+      plcs: RectCutout2D[];
+      switches: Hole2D[];
+      fans: Hole2D[];
+    }> = [];
+
     for (const face of CABINET_FACE_ORDER) {
+      if (face === 'rear') continue;
       const plcs = acceptedRectsByFace[face].filter((r) => r.kind === 'plc');
       const switches = acceptedHolesByFace[face].filter((h) => h.kind === 'switch');
       const fans = acceptedHolesByFace[face].filter((h) => h.kind === 'fan');
       if (plcs.length === 0 && switches.length === 0 && fans.length === 0) continue;
+      hardwareTargets.push({
+        parent: hardwareGroup,
+        faceGroup: createFaceBasisGroup(face, W, H, rearBodyZ, zFront),
+        plcs,
+        switches,
+        fans,
+      });
+    }
 
-      // Local frame: +X = u, +Y = v, +Z = outward normal (+n)
-      const faceGroup = createFaceBasisGroup(face, W, H, rearBodyZ, zFront);
+    for (const leaf of rearLeafHardwareTargets) {
+      const doorFaceGroup = new THREE.Group();
+      doorFaceGroup.name = `face_hw_rear_${leaf.pivot.name}`;
+      doorFaceGroup.position.set(leaf.localCenterX, H / 2, -pinOffsetZ);
+      doorFaceGroup.rotation.y = Math.PI; // +X = u_leaf (-worldX), +Y = v_leaf, +Z = outward (-Z)
+      hardwareTargets.push({
+        parent: leaf.pivot,
+        faceGroup: doorFaceGroup,
+        plcs: leaf.plcs,
+        switches: leaf.switches,
+        fans: leaf.fans,
+      });
+    }
+
+    for (const { parent, faceGroup, plcs, switches, fans } of hardwareTargets) {
 
       for (const r of plcs) {
         const nomW = r.nominalWidth ?? r.width;
@@ -1546,7 +1726,7 @@ export function buildElectricalEnclosureGroup(
         faceGroup.add(fanSub);
       }
 
-      hardwareGroup.add(faceGroup);
+      parent.add(faceGroup);
     }
 
     root.add(hardwareGroup);

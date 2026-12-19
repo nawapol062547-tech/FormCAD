@@ -38,7 +38,7 @@ export function estimateCabinetCost(
     materialId === 'sus304' || materialId === 'ss400' ? materialId : 'a5052';
 
   const t = Math.max(0.8, params.wallThickness);
-  const includesDoor = Boolean(params.includeRearCoverInExport);
+  const includesDoor = Boolean(layout.hasRearDoor && params.includeRearCoverInExport);
   const isDoubleDoor = layout.isDoubleDoor;
 
   // 1. Sheet metal raw material cost (includes 22% nesting & corner-relief scrap allowance)

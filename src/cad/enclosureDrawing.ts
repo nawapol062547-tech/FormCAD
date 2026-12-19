@@ -90,6 +90,7 @@ const STANDARD_SCALES = [1, 2, 2.5, 4, 5, 8, 10, 12, 15, 20, 25];
 
 const FACE_CODE: Record<CabinetFaceId, string> = {
   front: 'F',
+  rear: 'BK',
   left: 'L',
   right: 'R',
   top: 'T',
@@ -98,6 +99,7 @@ const FACE_CODE: Record<CabinetFaceId, string> = {
 
 const FACE_TITLE: Record<CabinetFaceId, string> = {
   front: 'FRONT',
+  rear: 'REAR DOOR',
   left: 'LEFT',
   right: 'RIGHT',
   top: 'TOP',
@@ -109,6 +111,7 @@ const FACE_DATUM_NOTE: Record<
   { xAxis: string; yAxis: string; short: string }
 > = {
   front: { xAxis: 'from Left Edge', yAxis: 'from Bottom Edge', short: 'Left, Bottom' },
+  rear: { xAxis: 'from Left Edge (Rear View)', yAxis: 'from Bottom Edge', short: 'Left, Bottom' },
   right: { xAxis: 'from Front Edge', yAxis: 'from Bottom Edge', short: 'Front, Bottom' },
   left: { xAxis: 'from Rear Body Edge', yAxis: 'from Bottom Edge', short: 'Rear, Bottom' },
   top: { xAxis: 'from Left Edge', yAxis: 'from Front Edge', short: 'Left, Front' },
@@ -1469,20 +1472,23 @@ function renderSheet1Overview(
 
   // ================= 1. TOP VIEW =================
   // Non-redundant: shows overall Depth (D) only (Width W is on Front; bodyD & doorT are on Right Side)
-  const topBodyY = topY + doorPx + gapPx;
+  const hasRearDoor = layout.hasRearDoor;
+  const topBodyY = hasRearDoor ? topY + doorPx + gapPx : topY;
   body.push(`<g id="view-top">`);
-  if (layout.isDoubleDoor) {
-    const halfDoorW = (fw - 2) / 2;
-    body.push(
-      `<rect x="${topX.toFixed(1)}" y="${topY.toFixed(1)}" width="${halfDoorW.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
-    );
-    body.push(
-      `<rect x="${(topX + halfDoorW + 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${halfDoorW.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
-    );
-  } else {
-    body.push(
-      `<rect x="${topX.toFixed(1)}" y="${topY.toFixed(1)}" width="${fw.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
-    );
+  if (hasRearDoor) {
+    if (layout.isDoubleDoor) {
+      const halfDoorW = (fw - 2) / 2;
+      body.push(
+        `<rect x="${topX.toFixed(1)}" y="${topY.toFixed(1)}" width="${halfDoorW.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
+      );
+      body.push(
+        `<rect x="${(topX + halfDoorW + 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${halfDoorW.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
+      );
+    } else {
+      body.push(
+        `<rect x="${topX.toFixed(1)}" y="${topY.toFixed(1)}" width="${fw.toFixed(1)}" height="${doorPx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
+      );
+    }
   }
   body.push(
     `<rect x="${topX.toFixed(1)}" y="${topBodyY.toFixed(1)}" width="${fw.toFixed(1)}" height="${bodyPx.toFixed(1)}" rx="${rPx.toFixed(1)}" ry="${rPx.toFixed(1)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.8" />`,
@@ -1560,9 +1566,11 @@ function renderSheet1Overview(
     `<polyline points="${(rightX + bodyPx).toFixed(1)},${(rightY + tPx).toFixed(1)} ${(rightX + tPx).toFixed(1)},${(rightY + tPx).toFixed(1)} ${(rightX + tPx).toFixed(1)},${(rightY + fh - tPx).toFixed(1)} ${(rightX + bodyPx).toFixed(1)},${(rightY + fh - tPx).toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
   const rDoorX = rightX + bodyPx + gapPx;
-  body.push(
-    `<rect x="${rDoorX.toFixed(1)}" y="${rightY.toFixed(1)}" width="${doorPx.toFixed(1)}" height="${fh.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
-  );
+  if (hasRearDoor) {
+    body.push(
+      `<rect x="${rDoorX.toFixed(1)}" y="${rightY.toFixed(1)}" width="${doorPx.toFixed(1)}" height="${fh.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
+    );
+  }
   if (rightHoles.length > 0) {
     body.push(
       renderFaceEdgeOrdinates(layout.faces.right, rightHoles, rightX, rightY, s, {
@@ -1571,7 +1579,7 @@ function renderSheet1Overview(
         minYBound: rightY - 8,
         maxYBound: rightY + fh + 8,
         topOffset: 0,
-        rightStartX: rightX + dw,
+        rightStartX: hasRearDoor ? rightX + dw : rightX + bodyPx,
       }),
     );
   }
@@ -1585,9 +1593,11 @@ function renderSheet1Overview(
     }),
   );
   body.push(renderHDim(rightX, rightX + bodyPx, rightY + fh, rightY + fh + 22, fmtMm(bodyD)));
-  body.push(renderHDim(rDoorX, rDoorX + doorPx, rightY + fh, rightY + fh + 22, fmtMm(doorT)));
+  if (hasRearDoor) {
+    body.push(renderHDim(rDoorX, rDoorX + doorPx, rightY + fh, rightY + fh + 22, fmtMm(doorT)));
+  }
   body.push(
-    `<text x="${(rightX + dw / 2).toFixed(1)}" y="${(rightY + fh + 38).toFixed(1)}" text-anchor="middle" class="view-title">RIGHT SIDE VIEW</text>`,
+    `<text x="${(rightX + (hasRearDoor ? dw : bodyPx) / 2).toFixed(1)}" y="${(rightY + fh + 38).toFixed(1)}" text-anchor="middle" class="view-title">RIGHT SIDE VIEW</text>`,
   );
   body.push(`</g>`);
 
@@ -1621,6 +1631,7 @@ function renderDimensionedFaceDetailPanel(
   boxW: number,
   boxH: number,
   sheetSize: DrawingSheetSize,
+  isDoubleDoor = false,
 ): { svg: string; scaleLabel: string } {
   const padLeft = 64;
   const padRight = 84;
@@ -1637,15 +1648,15 @@ function renderDimensionedFaceDetailPanel(
   const ox = boxX + padLeft + (availW - drawW) / 2;
   const oy = boxY + padTop + (availH - drawH) / 2;
   const tPx = Math.max(1.2, wallThickness * s);
-  const rPx = faceId === 'front' ? edgeFillet * s : 0;
+  const rPx = faceId === 'front' || faceId === 'rear' ? edgeFillet * s : 0;
 
   const out: string[] = [];
 
   // Panel subtle border & responsive two-line header (never overflows narrow 2/3-col cards)
   const titleText =
     boxW < 400
-      ? `${FACE_TITLE[faceId]} FACE (${FACE_CODE[faceId]}) — ${scaleInfo.label}`
-      : `${FACE_TITLE[faceId]} FACE DETAIL (${FACE_CODE[faceId]}) — SCALE ${scaleInfo.label}`;
+      ? `${FACE_TITLE[faceId]} (${FACE_CODE[faceId]}) — ${scaleInfo.label}`
+      : `${FACE_TITLE[faceId]} ${faceId === 'rear' ? 'DETAIL' : 'FACE DETAIL'} (${FACE_CODE[faceId]}) — SCALE ${scaleInfo.label}`;
   const subtitleText =
     boxW < 460
       ? `t=${fmtMm(wallThickness)} mm · Datum (0,0): Bottom-Left (${FACE_DATUM_NOTE[faceId].short})`
@@ -1666,6 +1677,13 @@ function renderDimensionedFaceDetailPanel(
   out.push(
     `<rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${drawW.toFixed(1)}" height="${drawH.toFixed(1)}" rx="${rPx.toFixed(1)}" ry="${rPx.toFixed(1)}" fill="#FFFFFF" stroke="#111111" stroke-width="1.8" />`,
   );
+  // Double-door vertical center seam indicator on Rear Door Detail
+  if (faceId === 'rear' && isDoubleDoor) {
+    const midX = ox + drawW / 2;
+    out.push(
+      `<line id="rear-door-center-seam" x1="${midX.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${midX.toFixed(1)}" y2="${(oy + drawH).toFixed(1)}" stroke="#111111" stroke-width="1.2" stroke-dasharray="6,3" />`,
+    );
+  }
   // Inner wall thickness dashed boundary
   out.push(
     `<rect x="${(ox + tPx).toFixed(1)}" y="${(oy + tPx).toFixed(1)}" width="${Math.max(4, drawW - 2 * tPx).toFixed(1)}" height="${Math.max(4, drawH - 2 * tPx).toFixed(1)}" fill="none" stroke="#64748B" stroke-width="0.8" stroke-dasharray="4,2.5" />`,
@@ -1892,6 +1910,7 @@ export function generateEnclosureDrawing(
         leftW,
         innerH,
         meta.sheetSize,
+        layout.isDoubleDoor,
       );
       panelSvgs.push(res.svg);
       panelScales.push(res.scaleLabel);
@@ -1909,6 +1928,7 @@ export function generateEnclosureDrawing(
           leftW,
           halfH,
           meta.sheetSize,
+          layout.isDoubleDoor,
         );
         panelSvgs.push(res.svg);
         panelScales.push(res.scaleLabel);
@@ -1947,7 +1967,7 @@ export function generateEnclosureDrawing(
       scaleText,
     });
   } else if (activeFaces.length > 0) {
-    // Dedicated Sheet 2: Multi-face detail grid (up to 5 faces)
+    // Dedicated Sheet 2: Multi-face detail grid (up to 6 faces)
     const pad = 12;
     const innerW = WORK_W - pad * 2;
     const innerH = WORK_H - pad * 2;
@@ -1974,6 +1994,7 @@ export function generateEnclosureDrawing(
         cellW,
         cellH,
         meta.sheetSize,
+        layout.isDoubleDoor,
       );
       panelSvgs.push(res.svg);
       panelScales.push(res.scaleLabel);

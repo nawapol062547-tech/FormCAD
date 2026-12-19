@@ -708,23 +708,60 @@ export function buildDoorLeafAnalyticBrep(
   wallT: number,
   edgeFillet = 0,
   centerStyle: 'plain' | 'astragal' | 'overlap_notch' = 'plain',
+  leafRects: RectCutout2D[] = [],
+  leafHoles: Hole2D[] = [],
 ): AnalyticBrepSolid {
   const panWall = clampNum(wallT, 1.2, Math.min(doorT * 0.35, leafW * 0.15));
   const xL = -leafW / 2;
   const xR = leafW / 2;
   const emptyRects: Record<CabinetFaceId, RectCutout2D[]> = {
-    front: [],
+    front: leafRects,
+    rear: [],
     left: [],
     right: [],
     top: [],
     bottom: [],
   };
   const emptyHoles: Record<CabinetFaceId, Hole2D[]> = {
-    front: [],
+    front: leafHoles,
+    rear: [],
     left: [],
     right: [],
     top: [],
     bottom: [],
+  };
+
+  const emitFrontThroughBores = (
+    targetFaces: AnalyticFace[],
+    zOuter: number,
+    zInner: number,
+  ) => {
+    const toOuter = (u: number, v: number): Vec3 => [u, H / 2 + v, zOuter];
+    const toInner = (u: number, v: number): Vec3 => [u, H / 2 + v, zInner];
+    for (const rect of leafRects) {
+      emitRectHoleBoreFaces(
+        targetFaces,
+        rect.centerX,
+        rect.centerY,
+        rect.width,
+        rect.height,
+        rect.cornerRadius,
+        toOuter,
+        toInner,
+        [0, 0, 1],
+      );
+    }
+    for (const hole of leafHoles) {
+      emitCircularHoleBoreFaces(
+        targetFaces,
+        hole.x,
+        hole.y,
+        hole.diameter / 2,
+        toOuter,
+        toInner,
+        [0, 0, 1],
+      );
+    }
   };
 
   // Transform taking a +Z-facing open-back shell (z in [0, doorT], front at z=doorT, open at z=0)
@@ -757,7 +794,7 @@ export function buildDoorLeafAnalyticBrep(
       emptyRects,
       emptyHoles,
     );
-    // Cap flat back at z = 0 (normal -Z, loop CW around +Z)
+    // Cap flat back at z = 0 (normal -Z, loop CW around +Z) with matching through-hole inner loops
     const capLoop: AnalyticEdge[] = [];
     for (let c = 3; c >= 0; c--) {
       const cPrev = (c + 3) % 4;
@@ -768,7 +805,37 @@ export function buildDoorLeafAnalyticBrep(
       }
       capLoop.push(lineEdge(cur.startPt, prev.endPt));
     }
-    faces.push(makePlaneFace([0, H / 2, 0], [0, 0, -1], capLoop));
+    const capInnerLoops: AnalyticEdge[][] = [];
+    const toCap = (u: number, v: number): Vec3 => [u, H / 2 + v, 0];
+    for (const rect of leafRects) {
+      // Opposite winding to z=doorT (CCW around +Z = CW around -Z outward normal)
+      capInnerLoops.push(
+        buildRectHoleLoop3D(
+          rect.centerX,
+          rect.centerY,
+          rect.width,
+          rect.height,
+          rect.cornerRadius,
+          toCap,
+          [0, 0, 1],
+          false,
+        ),
+      );
+    }
+    for (const hole of leafHoles) {
+      capInnerLoops.push(
+        buildCircularHoleLoop3D(
+          hole.x,
+          hole.y,
+          hole.diameter / 2,
+          toCap,
+          [0, 0, 1],
+          false,
+        ),
+      );
+    }
+    faces.push(makePlaneFace([0, H / 2, 0], [0, 0, -1], capLoop, capInnerLoops));
+    emitFrontThroughBores(faces, doorT, 0);
     return transformAnalyticBrepSolid({ faces }, flipToDoorFrame);
   }
 
@@ -865,6 +932,7 @@ export function buildDoorLeafAnalyticBrep(
       emptyRects,
       emptyHoles,
     );
+    emitFrontThroughBores(preFaces, doorT, doorT - t);
 
     // Transform the smooth filleted pan (minus the flat -X outer wall & merged z = doorT rim) to door coords
     const doorSolid = transformAnalyticBrepSolid({ faces: preFaces }, flipToDoorFrame);
@@ -1160,6 +1228,7 @@ export function buildDoorLeafAnalyticBrep(
     emptyHoles,
     { left: true },
   );
+  emitFrontThroughBores(preFaces, doorT, doorT - t);
 
   const doorSolid = transformAnalyticBrepSolid({ faces: preFaces }, flipToDoorFrame);
   const faces = doorSolid.faces;

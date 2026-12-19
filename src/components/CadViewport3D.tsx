@@ -16,7 +16,7 @@ import {
   buildOrganizerBoxGroup,
   disposeObject3D,
 } from '../cad/geometryBuilder';
-import { ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM } from '../cad/presets';
+import { resolveRearDoorConfig } from '../cad/validation';
 import type {
   CameraPreset,
   DisplayMode,
@@ -920,9 +920,9 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     }
   };
 
-  const isDoubleDoor =
-    modelType === 'electrical_enclosure' &&
-    enclosureParams.width > ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM;
+  const rearDoorCfg = resolveRearDoorConfig(enclosureParams);
+  const hasRearDoor = modelType === 'electrical_enclosure' && rearDoorCfg.hasDoor;
+  const isDoubleDoor = modelType === 'electrical_enclosure' && rearDoorCfg.isDoubleDoor;
 
   return (
     <div
@@ -1119,24 +1119,26 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
 
               {modelType === 'electrical_enclosure' && (
                 <>
-                  <button
-                    type="button"
-                    data-testid="toggle-hinged-door"
-                    onClick={handleToggleDoor}
-                    aria-pressed={isDoorOpen}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      isDoorOpen
-                        ? 'bg-[#14171F] dark:bg-[#F3F4F6] text-white dark:text-[#0B0D12]'
-                        : 'text-[#6B7280] dark:text-[#8E96A8] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    {isDoorOpen ? (
-                      <DoorClosed className="w-3.5 h-3.5" />
-                    ) : (
-                      <DoorOpen className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isDoorOpen ? t.closeDoor : t.openDoor}</span>
-                  </button>
+                  {hasRearDoor && (
+                    <button
+                      type="button"
+                      data-testid="toggle-hinged-door"
+                      onClick={handleToggleDoor}
+                      aria-pressed={isDoorOpen}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        isDoorOpen
+                          ? 'bg-[#14171F] dark:bg-[#F3F4F6] text-white dark:text-[#0B0D12]'
+                          : 'text-[#6B7280] dark:text-[#8E96A8] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {isDoorOpen ? (
+                        <DoorClosed className="w-3.5 h-3.5" />
+                      ) : (
+                        <DoorOpen className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isDoorOpen ? t.closeDoor : t.openDoor}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

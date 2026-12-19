@@ -17,9 +17,48 @@ import type {
   Hole2D,
   MaterialFinishId,
   OrganizerBoxParams,
+  RearDoorHandleType,
+  RearDoorHingeSide,
+  RearDoorMode,
   RectCutout2D,
   ValidationIssue,
 } from './types';
+
+export function resolveRearDoorConfig(
+  params: Pick<
+    EnclosureParams,
+    'width' | 'rearDoorMode' | 'rearDoorHingeSide' | 'rearDoorHandleType'
+  >,
+): {
+  mode: RearDoorMode;
+  hasDoor: boolean;
+  isDoubleDoor: boolean;
+  hingeSide: RearDoorHingeSide;
+  handleType: RearDoorHandleType;
+} {
+  const mode: RearDoorMode =
+    params.rearDoorMode === 'single' ||
+    params.rearDoorMode === 'double' ||
+    params.rearDoorMode === 'none'
+      ? params.rearDoorMode
+      : 'auto';
+  const hasDoor = mode !== 'none';
+  const isDoubleDoor =
+    mode === 'double'
+      ? true
+      : mode === 'single' || mode === 'none'
+        ? false
+        : params.width > ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM;
+  const hingeSide: RearDoorHingeSide =
+    params.rearDoorHingeSide === 'left' ? 'left' : 'right';
+  const handleType: RearDoorHandleType =
+    params.rearDoorHandleType === 't_handle' ||
+    params.rearDoorHandleType === 'cam_lock' ||
+    params.rearDoorHandleType === 'none'
+      ? params.rearDoorHandleType
+      : 'swing_handle';
+  return { mode, hasDoor, isDoubleDoor, hingeSide, handleType };
+}
 
 export function clampNum(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
@@ -44,13 +83,20 @@ export function formatMass(massKg: number): string {
 }
 
 export function getCabinetFaceDimensions(
-  params: Pick<EnclosureParams, 'width' | 'height' | 'depth' | 'rearCoverThickness'>,
+  params: Pick<
+    EnclosureParams,
+    'width' | 'height' | 'depth' | 'rearCoverThickness' | 'rearDoorMode'
+  >,
   face: CabinetFaceId,
 ): { faceWidth: number; faceHeight: number; bodyDepth: number } {
   const doorGap = 2.0;
-  const bodyDepth = Math.max(20, params.depth - params.rearCoverThickness - doorGap);
+  const hasDoor = params.rearDoorMode !== 'none';
+  const bodyDepth = hasDoor
+    ? Math.max(20, params.depth - params.rearCoverThickness - doorGap)
+    : Math.max(20, params.depth);
   switch (face) {
     case 'front':
+    case 'rear':
       return { faceWidth: params.width, faceHeight: params.height, bodyDepth };
     case 'left':
     case 'right':
@@ -271,6 +317,8 @@ export function fitAndPlaceEquipmentOnFace<T extends FaceEquipmentItem>(
 ): T {
   const t = params.wallThickness;
   const dims = getCabinetFaceDimensions(params, targetFace);
+  const rearCfg = resolveRearDoorConfig(params);
+  const isDoubleRearFace = targetFace === 'rear' && rearCfg.isDoubleDoor;
   const effFillet = clampNum(
     params.edgeFillet ?? DEFAULT_CABINET_EDGE_FILLET_MM,
     0,
@@ -278,7 +326,14 @@ export function fitAndPlaceEquipmentOnFace<T extends FaceEquipmentItem>(
   );
   const edgeMargin = Math.max(8, t * 3.5, effFillet + 4);
   const margin = t + edgeMargin;
-  const usableW = Math.max(16, Math.floor(dims.faceWidth - 2 * margin));
+  const doubleSeamHalf = 1.0 + Math.max(t + 3, effFillet + 2.5);
+  const leafSpanW = isDoubleRearFace
+    ? Math.max(20, (dims.faceWidth - 2) / 2)
+    : dims.faceWidth;
+  const usableW = Math.max(
+    16,
+    Math.floor(isDoubleRearFace ? leafSpanW - margin - doubleSeamHalf : dims.faceWidth - 2 * margin),
+  );
   const usableH = Math.max(16, Math.floor(dims.faceHeight - 2 * margin));
 
   const nextItem: FaceEquipmentItem = { ...rawItem, face: targetFace };
@@ -373,6 +428,9 @@ export function fitAndPlaceEquipmentOnFace<T extends FaceEquipmentItem>(
   const clampV = (v: number) => Math.max(-maxV, Math.min(maxV, Math.round(v)));
 
   const isFree = (cx: number, cy: number) => {
+    if (isDoubleRearFace && cx - newHw < doubleSeamHalf && cx + newHw > -doubleSeamHalf) {
+      return false;
+    }
     const pad = 12;
     return existingBoxes.every(
       (b) => Math.abs(cx - b.cx) >= newHw + b.hw + pad || Math.abs(cy - b.cy) >= newHh + b.hh + pad,
@@ -403,14 +461,23 @@ export function fitAndPlaceEquipmentOnFace<T extends FaceEquipmentItem>(
     yCandidates.push(clampV(b.cy - b.hh - newHh - 16));
     yCandidates.push(clampV(b.cy + b.hh + newHh + 16));
   }
-  const xCandidates: number[] = [
-    0,
-    startX,
-    clampU(-maxU * 0.55),
-    clampU(maxU * 0.55),
-    clampU(-maxU),
-    clampU(maxU),
-  ];
+  const leafCenterU = Math.round(1 + leafSpanW / 2);
+  const xCandidates: number[] = isDoubleRearFace
+    ? [
+        clampU(-leafCenterU),
+        clampU(leafCenterU),
+        clampU(-maxU),
+        clampU(maxU),
+        startX,
+      ]
+    : [
+        0,
+        startX,
+        clampU(-maxU * 0.55),
+        clampU(maxU * 0.55),
+        clampU(-maxU),
+        clampU(maxU),
+      ];
   for (const b of existingBoxes) {
     xCandidates.push(clampU(b.cx - b.hw - newHw - 16));
     xCandidates.push(clampU(b.cx + b.hw + newHw + 16));
@@ -742,6 +809,7 @@ export function computeBoxLayout(
 
 const FACE_LABEL_TH: Record<CabinetFaceId, string> = {
   front: 'ด้านหน้า',
+  rear: 'ประตูหลัง',
   left: 'ด้านซ้าย',
   right: 'ด้านขวา',
   top: 'ด้านบน',
@@ -755,12 +823,18 @@ export function computeEnclosureLayout(
   const issues: ValidationIssue[] = [];
   const t = params.wallThickness;
   const doorGap = 2.0;
-  const isDoubleDoor = params.width > ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM;
+  const rearCfg = resolveRearDoorConfig(params);
+  const hasRearDoor = rearCfg.hasDoor;
+  const isDoubleDoor = rearCfg.isDoubleDoor;
   const innerWidth = params.width - 2 * t;
   const innerHeight = params.height - 2 * t;
-  const bodyDepth = Math.max(20, params.depth - params.rearCoverThickness - doorGap);
+  const bodyDepth = hasRearDoor
+    ? Math.max(20, params.depth - params.rearCoverThickness - doorGap)
+    : Math.max(20, params.depth);
   const innerDepth = Math.max(10, bodyDepth - t);
-  const rearBodyZ = -params.depth / 2 + params.rearCoverThickness + doorGap;
+  const rearBodyZ = hasRearDoor
+    ? -params.depth / 2 + params.rearCoverThickness + doorGap
+    : -params.depth / 2;
   const frontInnerZ = params.depth / 2 - t;
   const effFillet = clampNum(
     params.edgeFillet ?? DEFAULT_CABINET_EDGE_FILLET_MM,
@@ -822,6 +896,15 @@ export function computeEnclosureLayout(
   // Populate per-face cutouts from equipment list
   for (const item of params.equipment ?? []) {
     if (!item.enabled) continue;
+    if (item.face === 'rear' && !hasRearDoor) {
+      pushIssue(
+        'warning',
+        'REAR_DOOR_DISABLED_CUTOUTS',
+        'มีอุปกรณ์อยู่บนประตูหลัง แต่ขณะนี้เลือกโหมด "ไม่มีประตูหลัง" ระบบจึงไม่เจาะช่องด้านหลัง',
+        'rear',
+      );
+      continue;
+    }
     const target = faces[item.face];
     if (!target) continue;
 
@@ -987,16 +1070,20 @@ export function computeEnclosureLayout(
   }
 
   // Validate boundaries & pairwise collisions on EVERY face independently
-  let totalCutoutAreaMm2 = 0;
+  let bodyCutoutAreaMm2 = 0;
+  let rearDoorCutoutAreaMm2 = 0;
+  const doubleSeamHalf = 1.0 + Math.max(t + 3, effFillet + 2.5);
 
   for (const face of CABINET_FACE_ORDER) {
     const f = faces[face];
     const maxHalfU = Math.max(0, f.faceWidth / 2 - t - edgeMargin);
     const maxHalfV = Math.max(0, f.faceHeight / 2 - t - edgeMargin);
+    const isDoubleRear = face === 'rear' && hasRearDoor && isDoubleDoor;
 
     const allRects: RectCutout2D[] = [...f.plcRects, ...f.rectCutouts];
     for (const r of allRects) {
-      totalCutoutAreaMm2 += r.width * r.height;
+      if (face === 'rear') rearDoorCutoutAreaMm2 += r.width * r.height;
+      else bodyCutoutAreaMm2 += r.width * r.height;
       if (r.left < -maxHalfU || r.right > maxHalfU) {
         pushIssue(
           'error',
@@ -1011,6 +1098,14 @@ export function computeEnclosureLayout(
           r.kind === 'plc' ? 'PLC_EXCEEDS_HEIGHT' : 'RECT_OUT_OF_BOUNDS',
           `${r.kind === 'plc' ? 'ช่องจอ PLC' : 'ช่องสี่เหลี่ยม'}บน${FACE_LABEL_TH[face]} สูงหรือเยื้องเกินขอบบน/ล่างของตู้`,
           face,
+        );
+      }
+      if (isDoubleRear && r.left < doubleSeamHalf && r.right > -doubleSeamHalf) {
+        pushIssue(
+          'error',
+          'REAR_DOOR_SEAM_CONFLICT',
+          'ช่องเจาะบนประตูหลังพาดผ่านรอยแยกกลางของประตูบานคู่ กรุณาเลื่อนไปอยู่บนบานซ้ายหรือบานขวา (หรือเปลี่ยนเป็นประตูบานเดี่ยว)',
+          'rear',
         );
       }
     }
@@ -1043,7 +1138,8 @@ export function computeEnclosureLayout(
     for (let i = 0; i < allHoles.length; i++) {
       const h = allHoles[i];
       const rad = h.diameter / 2;
-      totalCutoutAreaMm2 += Math.PI * rad * rad;
+      if (face === 'rear') rearDoorCutoutAreaMm2 += Math.PI * rad * rad;
+      else bodyCutoutAreaMm2 += Math.PI * rad * rad;
 
       const boundMargin = h.kind === 'fan_bolt' ? Math.max(t + 3, effFillet + 2) : t + edgeMargin;
       const holeMaxU = Math.max(0, f.faceWidth / 2 - boundMargin);
@@ -1072,6 +1168,15 @@ export function computeEnclosureLayout(
           code,
           `ตำแหน่งรู${kindLabel}บน${FACE_LABEL_TH[face]} ออกนอกพื้นที่ปลอดภัยของผนังตู้`,
           face,
+        );
+      }
+
+      if (isDoubleRear && h.x - rad < doubleSeamHalf && h.x + rad > -doubleSeamHalf) {
+        pushIssue(
+          'error',
+          'REAR_DOOR_SEAM_CONFLICT',
+          'รูอุปกรณ์บนประตูหลังพาดผ่านรอยแยกกลางของประตูบานคู่ กรุณาเลื่อนไปอยู่บนบานซ้ายหรือบานขวา (หรือเปลี่ยนเป็นประตูบานเดี่ยว)',
+          'rear',
         );
       }
 
@@ -1112,16 +1217,16 @@ export function computeEnclosureLayout(
     params.width * params.height +
     2 * bodyDepth * params.height +
     2 * params.width * bodyDepth;
-  const netFiveFaceArea = Math.max(0, rawFiveFaceArea - totalCutoutAreaMm2);
+  const netFiveFaceArea = Math.max(0, rawFiveFaceArea - bodyCutoutAreaMm2);
   const bodyVolMm3 = netFiveFaceArea * t;
 
   let doorAreaMm2 = 0;
   let coverVolMm3 = 0;
-  if (params.includeRearCoverInExport) {
+  if (hasRearDoor && params.includeRearCoverInExport) {
     const doorT = params.rearCoverThickness;
     const leafCount = isDoubleDoor ? 2 : 1;
     const leafW = isDoubleDoor ? (params.width - 2) / 2 : params.width;
-    const backFaceArea = leafCount * leafW * params.height;
+    const backFaceArea = Math.max(0, leafCount * leafW * params.height - rearDoorCutoutAreaMm2);
     if (doorT > t * 2.2) {
       const rimArea = leafCount * 2 * (leafW + params.height) * doorT;
       doorAreaMm2 = backFaceArea + rimArea;
@@ -1150,6 +1255,7 @@ export function computeEnclosureLayout(
     totalSwitchCount,
     totalCableCount,
     totalFanCount,
+    hasRearDoor,
     isDoubleDoor,
     volumeCm3,
     massKg,
