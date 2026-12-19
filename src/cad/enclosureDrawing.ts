@@ -3,6 +3,7 @@ import {
   DEFAULT_CABINET_EDGE_FILLET_MM,
   MATERIAL_FINISHES,
 } from './presets';
+import { DEFAULT_DRAWING_LOGO_DATA_URL } from './defaultDrawingLogo';
 import { clampNum, computeEnclosureLayout } from './validation';
 import type {
   CabinetFaceId,
@@ -142,8 +143,8 @@ export function createDefaultDrawingMeta(
     finish: MATERIAL_DEFAULT_FINISH[materialId] ?? 'Natural',
     quantity: 1,
     sheetSize: 'A4',
-    companyName: 'FormCAD',
-    companySubtext: 'STUDIO',
+    companyName: '',
+    companySubtext: '',
   };
 }
 
@@ -543,31 +544,16 @@ function renderTitleBlock(
   out.push(`<text x="${uosX}" y="${yTolHead + 52}" class="tb-tol">Surface Finish : 0.8µm</text>`);
   out.push(`<text x="${uosX}" y="${yTolHead + 67}" class="tb-tol">All Dimensions : mm</text>`);
 
-  // Bottom Col 3a: Company Logo / Brand Cell
+  // Bottom Col 3a: Company Logo Cell (uploaded default logo or user-replaced image, no caption text)
   out.push(`<rect x="${c2 + 1}" y="${y2 + 1}" width="${c3a - c2 - 2}" height="${yEnd - y2 - 2}" fill="#FFFFFF" />`);
   out.push(`<line x1="${c3a}" y1="${y2}" x2="${c3a}" y2="${yEnd}" stroke="#111111" stroke-width="1.6" />`);
-  if (meta.customLogoDataUrl && meta.customLogoDataUrl.startsWith('data:image/')) {
-    out.push(
-      `<image href="${escapeXml(meta.customLogoDataUrl)}" x="${c2 + 8}" y="${y2 + 6}" width="${c3a - c2 - 16}" height="${yEnd - y2 - 12}" preserveAspectRatio="xMidYMid meet" />`,
-    );
-  } else {
-    const logoCx = (c2 + c3a) / 2;
-    // Crisp geometric red arch emblem matching reference visual balance
-    out.push(`
-      <g transform="translate(${logoCx - 30}, ${y2 + 9})">
-        <path d="M 4 50 C 12 20, 32 4, 52 6 C 58 7, 58 14, 58 50 L 45 50 L 45 18 C 33 20, 22 32, 16 50 Z" fill="#C81E2B" />
-        <path d="M 20 50 C 26 35, 35 27, 45 25 L 45 34 C 37 36, 31 42, 27 50 Z" fill="#FFFFFF" />
-      </g>
-    `);
-    out.push(
-      `<text x="${logoCx}" y="${y2 + 76}" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="800" letter-spacing="0.06em" fill="#1F2937">${escapeXml((meta.companyName || 'FormCAD').slice(0, 14).toUpperCase())}</text>`,
-    );
-    if (meta.companySubtext) {
-      out.push(
-        `<text x="${logoCx}" y="${y2 + 90}" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="700" letter-spacing="0.14em" fill="#374151">${escapeXml(meta.companySubtext.slice(0, 16).toUpperCase())}</text>`,
-      );
-    }
-  }
+  const logoHref =
+    meta.customLogoDataUrl && meta.customLogoDataUrl.startsWith('data:image/')
+      ? meta.customLogoDataUrl
+      : DEFAULT_DRAWING_LOGO_DATA_URL;
+  out.push(
+    `<image href="${escapeXml(logoHref)}" x="${c2 + 6}" y="${y2 + 4}" width="${c3a - c2 - 12}" height="${yEnd - y2 - 8}" preserveAspectRatio="xMidYMid meet" />`,
+  );
 
   // Bottom Col 3b: Sheet Size / Drawing Scale
   out.push(`<line x1="${c3b}" y1="${y2}" x2="${c3b}" y2="${yEnd}" stroke="#111111" stroke-width="1.6" />`);

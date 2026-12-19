@@ -660,31 +660,6 @@ export const DrawingPreviewModal: React.FC<DrawingPreviewModalProps> = ({
 
                 <hr className="border-black/[0.06] dark:border-white/[0.08]" />
 
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="space-y-1 block">
-                    <span className="text-[11px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
-                      Company / Logo
-                    </span>
-                    <input
-                      type="text"
-                      value={meta.companyName}
-                      onChange={(e) => updateField('companyName', e.target.value)}
-                      className="w-full rounded-md bg-[#F4F5F7] dark:bg-[#191D26] border border-transparent focus:border-[#2563EB] px-2.5 py-1.5 text-[12.5px] text-[#14171F] dark:text-[#F3F4F6] focus:outline-none"
-                    />
-                  </label>
-                  <label className="space-y-1 block">
-                    <span className="text-[11px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
-                      Subtext
-                    </span>
-                    <input
-                      type="text"
-                      value={meta.companySubtext}
-                      onChange={(e) => updateField('companySubtext', e.target.value)}
-                      className="w-full rounded-md bg-[#F4F5F7] dark:bg-[#191D26] border border-transparent focus:border-[#2563EB] px-2.5 py-1.5 text-[12.5px] text-[#14171F] dark:text-[#F3F4F6] focus:outline-none"
-                    />
-                  </label>
-                </div>
-
                 <div className="flex items-center gap-1.5">
                   <input
                     ref={logoInputRef}
