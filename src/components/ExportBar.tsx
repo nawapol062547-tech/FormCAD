@@ -21,6 +21,10 @@ interface ExportBarProps {
   onExportStep: () => void;
   onExportStl?: () => void;
   onOpenDrawing?: () => void;
+  stepArmed?: boolean;
+  stlArmed?: boolean;
+  stepDownloadedCount?: number;
+  stlDownloadedCount?: number;
 }
 
 function formatBytes(bytes: number): string {
@@ -46,6 +50,10 @@ export const ExportBar: React.FC<ExportBarProps> = ({
   onExportStep,
   onExportStl,
   onOpenDrawing,
+  stepArmed = false,
+  stlArmed = false,
+  stepDownloadedCount = 0,
+  stlDownloadedCount = 0,
 }) => {
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
 
@@ -180,65 +188,123 @@ export const ExportBar: React.FC<ExportBarProps> = ({
         </div>
       )}
 
-      {/* Compact Minimalist Primary Export Actions */}
-      {showStlOption && onExportStl ? (
-        <div className="grid grid-cols-2 gap-1.5">
+      {/* Compact Minimalist Primary Export Actions (2-Step Confirm on Same Button) */}
+      {(() => {
+        const stepLabel = stepArmed
+          ? stepDownloadedCount > 0
+            ? t.alreadyDownloadedShort
+            : `${t.confirmDownloadPrefix} .STEP`
+          : showStlOption || showDrawingOption
+            ? t.downloadStepShort
+            : t.downloadStepPrimary;
+        const stepBtnClass = stepArmed
+          ? stepDownloadedCount > 0
+            ? 'bg-amber-600 hover:bg-amber-700 text-white'
+            : 'bg-[#1D5CE5] hover:bg-[#174BC2] text-white'
+          : 'bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white text-white dark:text-[#0B0D12]';
+
+        const stlLabel = stlArmed
+          ? stlDownloadedCount > 0
+            ? t.alreadyDownloadedShort
+            : `${t.confirmDownloadPrefix} .STL`
+          : t.downloadStlPrimary;
+        const stlBtnClass = stlArmed
+          ? stlDownloadedCount > 0
+            ? 'border-amber-600 bg-amber-600 hover:bg-amber-700 text-white'
+            : 'border-[#1D5CE5] bg-[#1D5CE5] hover:bg-[#174BC2] text-white'
+          : 'border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] text-[#14171F] dark:text-[#ECEFF4]';
+
+        if (showStlOption && onExportStl) {
+          return (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-testid="export-step-btn"
+                data-confirm-armed={stepArmed ? 'true' : 'false'}
+                data-downloaded-count={stepDownloadedCount}
+                disabled={isExporting}
+                onClick={onExportStep}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50 transition-colors whitespace-nowrap ${stepBtnClass}`}
+              >
+                {stepDownloadedCount > 0 && !stepArmed ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600 shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">{stepLabel}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="export-stl-btn"
+                data-confirm-armed={stlArmed ? 'true' : 'false'}
+                data-downloaded-count={stlDownloadedCount}
+                disabled={isExporting}
+                onClick={onExportStl}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50 transition-colors whitespace-nowrap ${stlBtnClass}`}
+              >
+                {stlDownloadedCount > 0 && !stlArmed ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">{stlLabel}</span>
+              </button>
+            </div>
+          );
+        }
+
+        if (showDrawingOption && onOpenDrawing) {
+          return (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-testid="export-step-btn"
+                data-confirm-armed={stepArmed ? 'true' : 'false'}
+                data-downloaded-count={stepDownloadedCount}
+                disabled={isExporting}
+                onClick={onExportStep}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium disabled:opacity-50 transition-colors whitespace-nowrap ${stepBtnClass}`}
+              >
+                {stepDownloadedCount > 0 && !stepArmed ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600 shrink-0" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">{stepLabel}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="open-drawing-btn"
+                disabled={isExporting}
+                onClick={onOpenDrawing}
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{t.openDrawingPrimary}</span>
+              </button>
+            </div>
+          );
+        }
+
+        return (
           <button
             type="button"
             data-testid="export-step-btn"
+            data-confirm-armed={stepArmed ? 'true' : 'false'}
+            data-downloaded-count={stepDownloadedCount}
             disabled={isExporting}
             onClick={onExportStep}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-2.5 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] disabled:opacity-50 transition-colors whitespace-nowrap"
+            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium disabled:opacity-50 transition-colors ${stepBtnClass}`}
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t.downloadStepShort}</span>
+            {stepDownloadedCount > 0 && !stepArmed ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600 shrink-0" />
+            ) : (
+              <Download className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="truncate">{stepLabel}</span>
           </button>
-          <button
-            type="button"
-            data-testid="export-stl-btn"
-            disabled={isExporting}
-            onClick={onExportStl}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] disabled:opacity-50 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t.downloadStlPrimary}</span>
-          </button>
-        </div>
-      ) : showDrawingOption && onOpenDrawing ? (
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            data-testid="export-step-btn"
-            disabled={isExporting}
-            onClick={onExportStep}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-2.5 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] disabled:opacity-50 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t.downloadStepShort}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="open-drawing-btn"
-            disabled={isExporting}
-            onClick={onOpenDrawing}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#161A23] hover:bg-[#F4F5F7] dark:hover:bg-[#1E2330] px-2.5 py-1.5 text-[12px] font-medium text-[#14171F] dark:text-[#ECEFF4] disabled:opacity-50 transition-colors whitespace-nowrap"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>{t.openDrawingPrimary}</span>
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          data-testid="export-step-btn"
-          disabled={isExporting}
-          onClick={onExportStep}
-          className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-3 py-1.5 text-[12px] font-medium text-white dark:text-[#0B0D12] disabled:opacity-50 transition-colors"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>{t.downloadStepPrimary}</span>
-        </button>
-      )}
+        );
+      })()}
 
       {/* Export Error Banner */}
       {exportError && (

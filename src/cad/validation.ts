@@ -994,9 +994,11 @@ export function computeEnclosureLayout(
           x: Number(fx.toFixed(3)),
           y: Number(fy.toFixed(3)),
           diameter: fanDia,
-          label: `FAN-${idx + 1}`,
+          label: item.filterStyle === 'air_filter_only' ? `FLT-${idx + 1}` : `FAN-${idx + 1}`,
           kind: 'fan',
           equipmentId: item.id,
+          filterStyle: item.filterStyle ?? 'fan_with_filter',
+          boltPitch,
         });
 
         const halfP = boltPitch / 2;
@@ -1055,6 +1057,7 @@ export function computeEnclosureLayout(
             label: `${item.type === 'switch' ? 'SW' : 'CB'}-${idx + 1}`,
             kind: item.type,
             equipmentId: item.id,
+            ...(item.type === 'switch' ? { switchStyle: item.switchStyle ?? 'push' } : {}),
           };
           if (item.type === 'switch') {
             target.switchHoles.push(hole);

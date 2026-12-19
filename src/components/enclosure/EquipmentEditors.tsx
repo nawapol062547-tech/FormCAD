@@ -264,130 +264,170 @@ export const FanEquipmentEditor: React.FC<BaseEditorProps<FanFaceEquipment>> = (
   maxV,
   t,
   onUpdate,
-}) => (
-  <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
-    <div>
-      <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
-        {t.fanPresetLabel}
-      </span>
-      <div className="grid grid-cols-3 gap-1.5">
-        {FAN_MODEL_PRESETS.map((preset) => {
-          const active = item.presetId === preset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() =>
-                onUpdate(item.id, () => ({
-                  ...item,
-                  presetId: preset.id,
-                  fanDiameter: preset.cutoutDiameter,
-                  boltPitch: preset.boltPitch,
-                  boltHoleDiameter: preset.boltHoleDiameter,
-                  spacing: preset.frameSizeMm + 16,
-                }))
-              }
-              className={`px-2 py-1.5 text-xs font-mono-num font-medium rounded-md border transition-colors whitespace-nowrap ${
-                active
-                  ? 'border-[#1D5CE5] bg-[#EEF4FF] text-[#1D5CE5] dark:border-[#3B82F6] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
-                  : 'border-[#DCE2EB] dark:border-[#2B374B] bg-white dark:bg-[#111827] text-[#3F4A5C] dark:text-[#CBD5E1] hover:border-[#B6C2D2] dark:hover:border-[#475569]'
-              }`}
-            >
-              {preset.name}
-            </button>
-          );
-        })}
+}) => {
+  const activeFilterStyle = item.filterStyle ?? 'fan_with_filter';
+  return (
+    <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
+      <div>
+        <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
+          {t.fanFilterStyleLabel}
+        </span>
+        <div className="grid grid-cols-3 gap-1">
+          {(
+            [
+              { id: 'fan_only', label: t.fanFilterOnly },
+              { id: 'fan_with_filter', label: t.fanWithFilter },
+              { id: 'air_filter_only', label: t.airFilterOnly },
+            ] as const
+          ).map((opt) => {
+            const active = activeFilterStyle === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`fan-filter-style-${opt.id}`}
+                onClick={() =>
+                  onUpdate(item.id, () => ({
+                    ...item,
+                    filterStyle: opt.id,
+                  }))
+                }
+                className={`px-1.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors text-center leading-tight ${
+                  active
+                    ? 'border-[#1D5CE5] bg-[#EEF4FF] text-[#1D5CE5] dark:border-[#3B82F6] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                    : 'border-[#DCE2EB] dark:border-[#2B374B] bg-white dark:bg-[#111827] text-[#3F4A5C] dark:text-[#CBD5E1] hover:border-[#B6C2D2] dark:hover:border-[#475569]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
 
-    <DimensionInput
-      id={`fan-count-${item.id}`}
-      label={t.fanCount}
-      value={item.count}
-      min={1}
-      max={4}
-      step={1}
-      unit={t.unitUnit}
-      onChange={(val) =>
-        onUpdate(item.id, () => ({
-          ...item,
-          count: Math.max(1, Math.min(4, Math.round(val))),
-        }))
-      }
-    />
+      <div>
+        <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
+          {t.fanPresetLabel}
+        </span>
+        <div className="grid grid-cols-3 gap-1.5">
+          {FAN_MODEL_PRESETS.map((preset) => {
+            const active = item.presetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  onUpdate(item.id, () => ({
+                    ...item,
+                    presetId: preset.id,
+                    fanDiameter: preset.cutoutDiameter,
+                    boltPitch: preset.boltPitch,
+                    boltHoleDiameter: preset.boltHoleDiameter,
+                    spacing: preset.frameSizeMm + 16,
+                  }))
+                }
+                className={`px-2 py-1.5 text-xs font-mono-num font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  active
+                    ? 'border-[#1D5CE5] bg-[#EEF4FF] text-[#1D5CE5] dark:border-[#3B82F6] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                    : 'border-[#DCE2EB] dark:border-[#2B374B] bg-white dark:bg-[#111827] text-[#3F4A5C] dark:text-[#CBD5E1] hover:border-[#B6C2D2] dark:hover:border-[#475569]'
+                }`}
+              >
+                {preset.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-    <DimensionInput
-      id={`fan-dia-${item.id}`}
-      label={t.fanDiameter}
-      value={item.fanDiameter}
-      min={20}
-      max={180}
-      step={1}
-      onChange={(fanDiameter) =>
-        onUpdate(item.id, () => ({ ...item, fanDiameter, presetId: 'custom' }))
-      }
-    />
-
-    <DimensionInput
-      id={`fan-pitch-${item.id}`}
-      label={t.fanBoltPitch}
-      value={item.boltPitch}
-      min={20}
-      max={170}
-      step={0.5}
-      onChange={(boltPitch) =>
-        onUpdate(item.id, () => ({ ...item, boltPitch, presetId: 'custom' }))
-      }
-    />
-
-    <DimensionInput
-      id={`fan-bolt-${item.id}`}
-      label={t.fanBoltDiameter}
-      value={item.boltHoleDiameter}
-      min={2.5}
-      max={10}
-      step={0.1}
-      onChange={(boltHoleDiameter) =>
-        onUpdate(item.id, () => ({
-          ...item,
-          boltHoleDiameter,
-          presetId: 'custom',
-        }))
-      }
-    />
-
-    {item.count > 1 && (
       <DimensionInput
-        id={`fan-spacing-${item.id}`}
-        label={t.fanSpacing}
-        value={item.spacing}
-        min={45}
-        max={220}
-        step={2}
-        onChange={(spacing) => onUpdate(item.id, () => ({ ...item, spacing }))}
+        id={`fan-count-${item.id}`}
+        label={t.fanCount}
+        value={item.count}
+        min={1}
+        max={4}
+        step={1}
+        unit={t.unitUnit}
+        onChange={(val) =>
+          onUpdate(item.id, () => ({
+            ...item,
+            count: Math.max(1, Math.min(4, Math.round(val))),
+          }))
+        }
       />
-    )}
 
-    <DimensionInput
-      id={`fan-x-${item.id}`}
-      label={t.posOffsetX}
-      value={item.offsetX}
-      min={-maxU}
-      max={maxU}
-      step={1}
-      onChange={(offsetX) => onUpdate(item.id, () => ({ ...item, offsetX }))}
-    />
-    <DimensionInput
-      id={`fan-y-${item.id}`}
-      label={t.posOffsetY}
-      value={item.offsetY}
-      min={-maxV}
-      max={maxV}
-      step={1}
-      onChange={(offsetY) => onUpdate(item.id, () => ({ ...item, offsetY }))}
-    />
-  </div>
-);
+      <DimensionInput
+        id={`fan-dia-${item.id}`}
+        label={t.fanDiameter}
+        value={item.fanDiameter}
+        min={20}
+        max={180}
+        step={1}
+        onChange={(fanDiameter) =>
+          onUpdate(item.id, () => ({ ...item, fanDiameter, presetId: 'custom' }))
+        }
+      />
+
+      <DimensionInput
+        id={`fan-pitch-${item.id}`}
+        label={t.fanBoltPitch}
+        value={item.boltPitch}
+        min={20}
+        max={170}
+        step={0.5}
+        onChange={(boltPitch) =>
+          onUpdate(item.id, () => ({ ...item, boltPitch, presetId: 'custom' }))
+        }
+      />
+
+      <DimensionInput
+        id={`fan-bolt-${item.id}`}
+        label={t.fanBoltDiameter}
+        value={item.boltHoleDiameter}
+        min={2.5}
+        max={10}
+        step={0.1}
+        onChange={(boltHoleDiameter) =>
+          onUpdate(item.id, () => ({
+            ...item,
+            boltHoleDiameter,
+            presetId: 'custom',
+          }))
+        }
+      />
+
+      {item.count > 1 && (
+        <DimensionInput
+          id={`fan-spacing-${item.id}`}
+          label={t.fanSpacing}
+          value={item.spacing}
+          min={45}
+          max={220}
+          step={2}
+          onChange={(spacing) => onUpdate(item.id, () => ({ ...item, spacing }))}
+        />
+      )}
+
+      <DimensionInput
+        id={`fan-x-${item.id}`}
+        label={t.posOffsetX}
+        value={item.offsetX}
+        min={-maxU}
+        max={maxU}
+        step={1}
+        onChange={(offsetX) => onUpdate(item.id, () => ({ ...item, offsetX }))}
+      />
+      <DimensionInput
+        id={`fan-y-${item.id}`}
+        label={t.posOffsetY}
+        value={item.offsetY}
+        min={-maxV}
+        max={maxV}
+        step={1}
+        onChange={(offsetY) => onUpdate(item.id, () => ({ ...item, offsetY }))}
+      />
+    </div>
+  );
+};
 
 export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment>> = ({
   item,
@@ -395,25 +435,66 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
   maxV,
   t,
   onUpdate,
-}) => (
-  <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
-    <DimensionInput
-      id={`sw-count-${item.id}`}
-      label={t.swCount}
-      value={item.count}
-      min={1}
-      max={12}
-      step={1}
-      unit={t.unitHole}
-      onChange={(val) => {
-        const count = Math.max(1, Math.round(val));
-        onUpdate(item.id, () => ({
-          ...item,
-          count,
-          columns: Math.min(Math.max(1, item.columns), count),
-        }));
-      }}
-    />
+}) => {
+  const activeSwitchStyle = item.switchStyle ?? 'push';
+  return (
+    <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
+      <div>
+        <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
+          {t.switchStyleLabel}
+        </span>
+        <div className="grid grid-cols-3 gap-1">
+          {(
+            [
+              { id: 'push', label: t.switchStylePush },
+              { id: 'selector', label: t.switchStyleSelector },
+              { id: 'emergency', label: t.switchStyleEmergency },
+            ] as const
+          ).map((opt) => {
+            const active = activeSwitchStyle === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`switch-style-${opt.id}`}
+                onClick={() =>
+                  onUpdate(item.id, () => ({
+                    ...item,
+                    switchStyle: opt.id,
+                  }))
+                }
+                className={`px-1.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors text-center leading-tight ${
+                  active
+                    ? opt.id === 'emergency'
+                      ? 'border-red-500 bg-red-50 text-red-700 dark:border-red-500 dark:bg-red-950/50 dark:text-red-300'
+                      : 'border-[#1D5CE5] bg-[#EEF4FF] text-[#1D5CE5] dark:border-[#3B82F6] dark:bg-[#1E3A5F] dark:text-[#93C5FD]'
+                    : 'border-[#DCE2EB] dark:border-[#2B374B] bg-white dark:bg-[#111827] text-[#3F4A5C] dark:text-[#CBD5E1] hover:border-[#B6C2D2] dark:hover:border-[#475569]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <DimensionInput
+        id={`sw-count-${item.id}`}
+        label={t.swCount}
+        value={item.count}
+        min={1}
+        max={12}
+        step={1}
+        unit={t.unitHole}
+        onChange={(val) => {
+          const count = Math.max(1, Math.round(val));
+          onUpdate(item.id, () => ({
+            ...item,
+            count,
+            columns: Math.min(Math.max(1, item.columns), count),
+          }));
+        }}
+      />
 
     <div>
       <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
@@ -512,8 +593,9 @@ export const SwitchEquipmentEditor: React.FC<BaseEditorProps<SwitchFaceEquipment
       step={1}
       onChange={(offsetY) => onUpdate(item.id, () => ({ ...item, offsetY }))}
     />
-  </div>
-);
+    </div>
+  );
+};
 
 export const CableEquipmentEditor: React.FC<BaseEditorProps<CableFaceEquipment>> = ({
   item,

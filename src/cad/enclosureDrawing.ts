@@ -136,7 +136,7 @@ export function createDefaultDrawingMeta(
   const dd = String(now.getDate()).padStart(2, '0');
   return {
     drawingNumber: 'Draw1',
-    machineName: 'Electrical Enclosure',
+    machineName: 'Control Box',
     division: 'Engineering',
     drawnBy: '',
     checkedBy: '',
@@ -230,11 +230,17 @@ export function extractEnclosureDrawingHoles(
     });
 
     f.switchHoles.forEach((h: Hole2D, i: number) => {
+      const swLabel =
+        h.switchStyle === 'selector'
+          ? 'Selector Switch'
+          : h.switchStyle === 'emergency'
+            ? 'Emergency Stop'
+            : 'Push Switch';
       entries.push({
         tag: `${fc}-S${i + 1}`,
         face,
         category: 'switch',
-        typeLabel: 'Switch Hole',
+        typeLabel: swLabel,
         sizeText: `Ø${fmtMm(h.diameter)}`,
         xFromLeft: Number((halfW + h.x).toFixed(2)),
         yFromBottom: Number((halfH + h.y).toFixed(2)),
@@ -260,11 +266,17 @@ export function extractEnclosureDrawingHoles(
     });
 
     f.fanHoles.forEach((h: Hole2D, i: number) => {
+      const fanLabel =
+        h.filterStyle === 'air_filter_only'
+          ? 'Air Filter Vent'
+          : h.filterStyle === 'fan_with_filter'
+            ? 'Fan + Air Filter'
+            : 'Fan Opening';
       entries.push({
         tag: `${fc}-FN${i + 1}`,
         face,
         category: 'fan',
-        typeLabel: 'Fan Opening',
+        typeLabel: fanLabel,
         sizeText: `Ø${fmtMm(h.diameter)}`,
         xFromLeft: Number((halfW + h.x).toFixed(2)),
         yFromBottom: Number((halfH + h.y).toFixed(2)),

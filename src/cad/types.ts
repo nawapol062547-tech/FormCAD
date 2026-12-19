@@ -109,11 +109,15 @@ export interface PlcFaceEquipment {
   offsetY: number; // vertical offset from face center V (- down, + up)
 }
 
+export type SwitchStyle = 'push' | 'selector' | 'emergency';
+export type FanFilterStyle = 'fan_only' | 'fan_with_filter' | 'air_filter_only';
+
 export interface SwitchFaceEquipment {
   id: string;
   type: 'switch';
   face: CabinetFaceId;
   enabled: boolean;
+  switchStyle?: SwitchStyle; // 'push' (default), 'selector', or 'emergency' (MISUMI Ø22)
   count: number; // 1..12
   diameter: number; // mm (16, 22, 30 or custom)
   columns: number; // switches per row
@@ -155,6 +159,7 @@ export interface FanFaceEquipment {
   face: CabinetFaceId;
   enabled: boolean;
   presetId: string;
+  filterStyle?: FanFilterStyle; // 'fan_only' | 'fan_with_filter' | 'air_filter_only' (MISUMI E-SFG)
   fanDiameter: number; // center circular cutout Ø (mm)
   boltPitch: number; // 4-corner bolt hole pitch (mm)
   boltHoleDiameter: number; // mounting screw hole Ø (mm)
@@ -192,6 +197,9 @@ export interface Hole2D {
   label: string;
   kind: 'switch' | 'cable' | 'fan' | 'fan_bolt';
   equipmentId: string;
+  switchStyle?: SwitchStyle;
+  filterStyle?: FanFilterStyle;
+  boltPitch?: number;
 }
 
 export interface RectCutout2D {

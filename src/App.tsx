@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
   CheckCircle2,
   Download,
   Languages,
   Moon,
   Sun,
+  X,
 } from 'lucide-react';
 import {
   buildElectricalEnclosureGroup,
@@ -57,6 +59,7 @@ import { BoxInspector } from './components/BoxInspector';
 import { DrawingPreviewModal } from './components/DrawingPreviewModal';
 import { EnclosureInspector } from './components/EnclosureInspector';
 import { ExportBar } from './components/ExportBar';
+import { useDownloadGuard } from './hooks/useDownloadGuard';
 
 const STORAGE_KEY = 'formcad_studio_state_v5';
 const DRAWING_META_STORAGE_KEY = 'formcad_drawing_meta_v1';
@@ -357,6 +360,7 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState<DisplayMode>('solid_edges');
   const [showPreviewHardware, setShowPreviewHardware] = useState(true);
   const [doorAngleDeg, setDoorAngleDeg] = useState(0);
+  const [manualEditMode, setManualEditMode] = useState(false);
   const [focusCameraRequest, setFocusCameraRequest] = useState<{
     preset: CameraPreset;
     seq: number;
@@ -491,6 +495,22 @@ export default function App() {
   );
 
   const exportBaseName = useMemo(() => buildExportBaseName(snapshot), [snapshot]);
+  const modelSignature = useMemo(
+    () =>
+      JSON.stringify({
+        modelType,
+        materialId: activeMaterialId,
+        params: modelType === 'organizer_box' ? boxParams : enclosureParams,
+      }),
+    [modelType, activeMaterialId, boxParams, enclosureParams],
+  );
+
+  const downloadGuard = useDownloadGuard(t);
+  const { disarm: disarmDownload } = downloadGuard;
+
+  useEffect(() => {
+    disarmDownload();
+  }, [modelSignature, disarmDownload]);
 
   const handleResetActiveModel = () => {
     if (modelType === 'organizer_box') {
@@ -510,7 +530,7 @@ export default function App() {
     setFocusCameraRequest((prev) => ({ preset, seq: (prev?.seq ?? 0) + 1 }));
   };
 
-  const handleExportStep = async () => {
+  const executeExportStep = async (): Promise<boolean> => {
     setIsExporting(true);
     setExportError(null);
     try {
@@ -537,7 +557,7 @@ export default function App() {
       const desc =
         modelType === 'organizer_box'
           ? `FDM 3D-Printed Organizer Box ${boxParams.width}x${boxParams.depth}x${boxParams.height}mm (${boxParams.columns}x${boxParams.rows}, C${boxParams.baseChamfer})`
-          : `Sheet-Metal Bent Electrical Cabinet ${enclosureParams.width}x${enclosureParams.height}x${enclosureParams.depth}mm (t${enclosureParams.wallThickness}, Bend R${enclosureParams.edgeFillet ?? 2}, ${enclosureLayout.isDoubleDoor ? 'Double Door' : 'Single Door'})`;
+          : `Sheet-Metal Bent Control Box ${enclosureParams.width}x${enclosureParams.height}x${enclosureParams.depth}mm (t${enclosureParams.wallThickness}, Bend R${enclosureParams.edgeFillet ?? 2}, ${!enclosureLayout.hasRearDoor ? 'Open Back' : enclosureLayout.isDoubleDoor ? 'Double Door' : 'Single Door'})`;
 
       const stepContent = generateStepAP214(solidBodies, exportBaseName, desc);
       const filename = `${exportBaseName}.step`;
@@ -554,15 +574,17 @@ export default function App() {
         exportedAtMs,
         note: t.receiptStepNote,
       });
+      return true;
     } catch (err) {
       setLastReceipt(null);
       setExportError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setIsExporting(false);
     }
   };
 
-  const handleExportStl = async () => {
+  const executeExportStl = async (): Promise<boolean> => {
     setIsExporting(true);
     setExportError(null);
     try {
@@ -591,12 +613,39 @@ export default function App() {
         exportedAtMs,
         note: t.receiptStlNote,
       });
+      return true;
     } catch (err) {
       setLastReceipt(null);
       setExportError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const stepDownloadedCount = downloadGuard.getRecord('step', modelSignature)?.count ?? 0;
+  const stlDownloadedCount = downloadGuard.getRecord('stl', modelSignature)?.count ?? 0;
+
+  const requestExportStep = (buttonId: 'header-step' | 'bar-step') => {
+    void downloadGuard.triggerGuardedDownload({
+      buttonId,
+      format: 'step',
+      signature: modelSignature,
+      label: t.downloadStepShort,
+      filename: `${exportBaseName}.step`,
+      onExecute: executeExportStep,
+    });
+  };
+
+  const requestExportStl = () => {
+    void downloadGuard.triggerGuardedDownload({
+      buttonId: 'bar-stl',
+      format: 'stl',
+      signature: modelSignature,
+      label: t.downloadStlPrimary,
+      filename: `${exportBaseName}.stl`,
+      onExecute: executeExportStl,
+    });
   };
 
   return (
@@ -701,17 +750,38 @@ export default function App() {
             </span>
           </button>
 
-          <button
-            type="button"
-            data-testid="header-export-step-btn"
-            disabled={isExporting}
-            onClick={handleExportStep}
-            className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white px-3 sm:px-3.5 py-1.5 text-[13px] font-medium text-white dark:text-[#0B0D12] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            <span className="sm:hidden">{t.ctaExportShort}</span>
-            <span className="hidden sm:inline">{t.ctaExport}</span>
-          </button>
+          {(() => {
+            const headerArmed = downloadGuard.armedButtonId === 'header-step';
+            const headerClass = headerArmed
+              ? stepDownloadedCount > 0
+                ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                : 'bg-[#1D5CE5] hover:bg-[#174BC2] text-white'
+              : 'bg-[#14171F] hover:bg-[#262B38] dark:bg-[#F3F4F6] dark:hover:bg-white text-white dark:text-[#0B0D12]';
+            const headerLabel = headerArmed
+              ? stepDownloadedCount > 0
+                ? t.alreadyDownloadedShort
+                : `${t.confirmDownloadPrefix} .STEP`
+              : t.ctaExport;
+            return (
+              <button
+                type="button"
+                data-testid="header-export-step-btn"
+                data-confirm-armed={headerArmed ? 'true' : 'false'}
+                data-downloaded-count={stepDownloadedCount}
+                disabled={isExporting}
+                onClick={() => requestExportStep('header-step')}
+                className={`ml-1 inline-flex items-center gap-1.5 rounded-lg px-3 sm:px-3.5 py-1.5 text-[13px] font-medium disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 ${headerClass}`}
+              >
+                {stepDownloadedCount > 0 && !headerArmed ? (
+                  <Check className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
+                ) : (
+                  <Download className="w-4 h-4 shrink-0" />
+                )}
+                <span className="sm:hidden">{headerArmed ? `${t.confirmDownloadPrefix}` : t.ctaExportShort}</span>
+                <span className="hidden sm:inline">{headerLabel}</span>
+              </button>
+            );
+          })()}
         </div>
       </header>
 
@@ -740,6 +810,9 @@ export default function App() {
             onTogglePreviewHardware={() => setShowPreviewHardware((v) => !v)}
             doorAngleDeg={doorAngleDeg}
             onDoorAngleChange={setDoorAngleDeg}
+            manualEditMode={manualEditMode}
+            onToggleManualEdit={() => setManualEditMode((v) => !v)}
+            onUpdateEnclosureParams={setEnclosureParams}
             focusCameraRequest={focusCameraRequest}
             summaryText={activeSummaryText}
             issueCount={activeIssues.length}
@@ -940,12 +1013,48 @@ export default function App() {
             lastReceipt={lastReceipt}
             showStlOption={modelType === 'organizer_box'}
             showDrawingOption={modelType === 'electrical_enclosure'}
-            onExportStep={handleExportStep}
-            onExportStl={handleExportStl}
+            onExportStep={() => requestExportStep('bar-step')}
+            onExportStl={requestExportStl}
             onOpenDrawing={() => setIsDrawingOpen(true)}
+            stepArmed={downloadGuard.armedButtonId === 'bar-step'}
+            stlArmed={downloadGuard.armedButtonId === 'bar-stl'}
+            stepDownloadedCount={stepDownloadedCount}
+            stlDownloadedCount={stlDownloadedCount}
           />
         </aside>
       </main>
+
+      {downloadGuard.toast && (
+        <div
+          role="status"
+          data-testid="download-toast"
+          data-tone={downloadGuard.toast.tone}
+          className={`fixed top-[66px] right-4 z-50 max-w-[min(420px,calc(100vw-2rem))] inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px] font-medium shadow-lg backdrop-blur-md ${
+            downloadGuard.toast.tone === 'warning'
+              ? 'border-amber-500/40 bg-amber-950/92 text-amber-100'
+              : downloadGuard.toast.tone === 'success'
+                ? 'border-emerald-500/40 bg-emerald-950/92 text-emerald-100'
+                : 'border-white/15 bg-[#14171F]/95 text-white'
+          }`}
+        >
+          {downloadGuard.toast.tone === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          ) : downloadGuard.toast.tone === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <Download className="w-4 h-4 text-[#60A5FA] shrink-0" />
+          )}
+          <span className="leading-snug">{downloadGuard.toast.message}</span>
+          <button
+            type="button"
+            onClick={downloadGuard.dismissToast}
+            aria-label="Dismiss notification"
+            className="p-0.5 rounded hover:bg-white/10 opacity-75 hover:opacity-100 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {modelType === 'electrical_enclosure' && (
         <DrawingPreviewModal
