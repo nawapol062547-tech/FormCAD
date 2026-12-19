@@ -1057,7 +1057,9 @@ export function computeEnclosureLayout(
             label: `${item.type === 'switch' ? 'SW' : 'CB'}-${idx + 1}`,
             kind: item.type,
             equipmentId: item.id,
-            ...(item.type === 'switch' ? { switchStyle: item.switchStyle ?? 'push' } : {}),
+            ...(item.type === 'switch'
+              ? { switchStyle: item.switchStyles?.[idx] ?? item.switchStyle ?? 'push' }
+              : {}),
           };
           if (item.type === 'switch') {
             target.switchHoles.push(hole);

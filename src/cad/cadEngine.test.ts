@@ -361,14 +361,9 @@ test('single-door enclosure (<=500mm) is a 1-piece 5-sided monolithic body + 1 t
   encGroup.traverse((obj) => {
     if (obj.name.startsWith('internal_hinge_')) {
       hingeCount++;
-      const box = new THREE.Box3().setFromObject(obj);
-      assert.ok(
-        box.max.x <= -params.width / 2 + 0.05 || box.min.x >= params.width / 2 - 0.05,
-        `Outer-corner hinge ${obj.name} must sit flush outside cabinet walls (|x| >= ${params.width / 2}) without penetrating body, got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
-      );
     }
   });
-  assert.ok(hingeCount >= 2, `Expected >=2 corner hinges on single door, found ${hingeCount}`);
+  assert.equal(hingeCount, 0, '3D hinge hardware meshes should be omitted while keeping door pivot');
 
   leftPivot.rotation.y = Math.PI / 2;
   encGroup.updateMatrixWorld(true);
@@ -398,7 +393,7 @@ test('single-door enclosure (<=500mm) is a 1-piece 5-sided monolithic body + 1 t
   assert.ok(Math.abs(d - params.depth) < 0.25, `Expected D=${params.depth}, got ${d}`);
 });
 
-test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double doors + dual outer-corner hinges', () => {
+test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double doors without hinge meshes', () => {
   const widePreset = ENCLOSURE_QUICK_PRESETS.find((p) => p.id === 'wide_double_door_600')!;
   const params = widePreset.params;
 
@@ -422,20 +417,13 @@ test('wide enclosure (>500mm) auto-builds 1-piece body + center-opening double d
   assert.ok(rightPivot, 'rear_door_right_pivot must exist for double doors');
 
   encGroup.updateMatrixWorld(true);
-  let leftHinges = 0;
-  let rightHinges = 0;
+  let hingeMeshes = 0;
   encGroup.traverse((obj) => {
     if (obj.name.startsWith('internal_hinge_')) {
-      const box = new THREE.Box3().setFromObject(obj);
-      assert.ok(
-        box.max.x <= -params.width / 2 + 0.05 || box.min.x >= params.width / 2 - 0.05,
-        `Outer-corner hinge ${obj.name} must sit flush outside cabinet walls without penetrating body, got [${box.min.x.toFixed(1)}, ${box.max.x.toFixed(1)}]`,
-      );
-      if (obj.name.includes('_left_')) leftHinges++;
-      if (obj.name.includes('_right_')) rightHinges++;
+      hingeMeshes++;
     }
   });
-  assert.ok(leftHinges >= 2 && rightHinges >= 2, `Expected >=2 hinges per side, got L=${leftHinges}, R=${rightHinges}`);
+  assert.equal(hingeMeshes, 0, '3D hinge hardware meshes should be omitted on double doors');
 
   leftPivot.rotation.y = Math.PI / 2;
   rightPivot.rotation.y = -Math.PI / 2;
@@ -757,23 +745,23 @@ test('cabinet sealing lip protrudes outward into rear door gasket, MISUMI hinge 
     `Protruding lip tip (${bodyMesh.boundsMin[2].toFixed(2)}) must nest inside closed rear door back wall (${(doorMesh.boundsMin[2] + params.wallThickness).toFixed(2)})`,
   );
 
-  // 3. Verify MISUMI B-1071 hinge door leaf stays coaxially coupled to cabinet hinge pin at 90° open
+  // 3. Verify rear door pivot rotates cleanly at 90° without emitting 3D hinge hardware meshes
   const leftPivot = encGroup.getObjectByName('rear_door_left_pivot')!;
-  const bodyHinge1 = encGroup.getObjectByName('internal_hinge_left_body_1')!;
-  const doorLeaf1 = encGroup.getObjectByName('internal_hinge_single_door_leaf_1')!;
-  assert.ok(bodyHinge1 && doorLeaf1, 'Both MISUMI body hinge and door leaf must exist');
+  assert.ok(leftPivot, 'rear_door_left_pivot must exist for hinged door animation');
+  assert.equal(encGroup.getObjectByName('internal_hinge_left_body_1'), undefined);
+  assert.equal(encGroup.getObjectByName('internal_hinge_single_door_leaf_1'), undefined);
 
   leftPivot.rotation.y = Math.PI / 2;
   encGroup.updateMatrixWorld(true);
 
-  const doorKnuckleCenter = new THREE.Vector3(0, params.height * 0.18, 0).applyMatrix4(
+  const pivotAxisPt = new THREE.Vector3(0, params.height * 0.18, 0).applyMatrix4(
     leftPivot.matrixWorld,
   );
   const pivotWorld = new THREE.Vector3();
   leftPivot.getWorldPosition(pivotWorld);
   assert.ok(
-    Math.hypot(doorKnuckleCenter.x - pivotWorld.x, doorKnuckleCenter.z - pivotWorld.z) < 0.05,
-    'Door center knuckle must remain strictly coaxial on the hinge pin axis when opened to 90°',
+    Math.hypot(pivotAxisPt.x - pivotWorld.x, pivotAxisPt.z - pivotWorld.z) < 0.05,
+    'Door pivot axis must stay strictly stationary when opened to 90°',
   );
 
   disposeObject3D(encGroup);
@@ -2607,6 +2595,53 @@ test('3D Manual Edit gizmos build drag handles for all cutouts + 5 cabinet resiz
 
   disposeManualEditGizmos(group);
 });
+
+test('single SwitchFaceEquipment group supports mixed per-switch styles (push, selector, emergency) in 3D and 2D Drawing', () => {
+  const mixedGroup: SwitchFaceEquipment = {
+    ...(createDefaultEquipmentItem('switch', 'front', 'sw_mixed_group') as SwitchFaceEquipment),
+    count: 3,
+    columns: 3,
+    spacingX: 60,
+    offsetX: 0,
+    offsetY: -120,
+    switchStyle: 'push',
+    switchStyles: ['push', 'selector', 'emergency'],
+  };
+  const params: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    equipment: [mixedGroup],
+  };
+
+  const layout = computeEnclosureLayout(params, 'a5052');
+  assert.equal(layout.issues.length, 0);
+  const holes = layout.faces.front.switchHoles;
+  assert.equal(holes.length, 3);
+  assert.equal(holes[0].switchStyle, 'push');
+  assert.equal(holes[1].switchStyle, 'selector');
+  assert.equal(holes[2].switchStyle, 'emergency');
+
+  const group = buildElectricalEnclosureGroup(params, 'a5052', {
+    showPreviewHardware: true,
+    includeAnalyticBrep: false,
+  });
+  let pushCnt = 0;
+  let selectorCnt = 0;
+  let emergencyCnt = 0;
+  group.traverse((o) => {
+    if (o.name.startsWith('metal_pushbutton_switch_')) pushCnt++;
+    if (o.name.startsWith('misumi_selector_switch_')) selectorCnt++;
+    if (o.name.startsWith('misumi_emergency_switch_')) emergencyCnt++;
+  });
+  assert.equal(pushCnt, 1, 'Expected 1 Push switch from mixed 3-switch group');
+  assert.equal(selectorCnt, 1, 'Expected 1 Selector switch from mixed 3-switch group');
+  assert.equal(emergencyCnt, 1, 'Expected 1 Emergency Stop switch from mixed 3-switch group');
+  disposeObject3D(group);
+
+  const doc = generateEnclosureDrawing(params, 'a5052');
+  const swLabels = doc.holes.filter((h) => h.category === 'switch').map((h) => h.typeLabel);
+  assert.deepEqual(swLabels, ['Push Switch', 'Selector Switch', 'Emergency Stop']);
+});
+
 
 
 

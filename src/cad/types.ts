@@ -117,7 +117,8 @@ export interface SwitchFaceEquipment {
   type: 'switch';
   face: CabinetFaceId;
   enabled: boolean;
-  switchStyle?: SwitchStyle; // 'push' (default), 'selector', or 'emergency' (MISUMI Ø22)
+  switchStyle?: SwitchStyle; // default/bulk style: 'push' (default), 'selector', or 'emergency'
+  switchStyles?: SwitchStyle[]; // per-switch style override for each hole (index 0..count-1)
   count: number; // 1..12
   diameter: number; // mm (16, 22, 30 or custom)
   columns: number; // switches per row

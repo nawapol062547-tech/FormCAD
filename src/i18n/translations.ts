@@ -220,9 +220,14 @@ export interface Translations {
 
   // Switch styles & Air filter (MISUMI catalog)
   switchStyleLabel: string;
+  switchStyleAllHint: string;
+  switchPerItemLabel: string;
   switchStylePush: string;
   switchStyleSelector: string;
   switchStyleEmergency: string;
+  switchStylePushShort: string;
+  switchStyleSelectorShort: string;
+  switchStyleEmergencyShort: string;
   addAirFilterBtn: string;
   fanFilterStyleLabel: string;
   fanFilterOnly: string;
@@ -268,7 +273,7 @@ const TH: Translations = {
   themeDarkLabel: 'มืด',
 
   boxTitleShort: 'กล่องแบ่งช่องเปิดด้านบน',
-  enclosureTitleShort: 'Control Box (พับชิ้นเดียว · บานพับ MISUMI)',
+  enclosureTitleShort: 'Control Box (พับชิ้นเดียว · ประตูเปิด-ปิดได้)',
   orbitHint: 'ลากซ้ายเพื่อหมุน · เลื่อนลูกกลิ้งเพื่อซูม · ลากขวาเพื่อเลื่อนมุมมอง (สเกลจริง 1:1 mm)',
   warningBadge: (c) => `แจ้งเตือนแบบ ${c} จุด`,
   showDock: 'แสดงแถบมุมมอง',
@@ -496,9 +501,14 @@ const TH: Translations = {
   downloadedBadge: 'โหลดแล้ว',
 
   switchStyleLabel: 'ชนิดปุ่มสวิตช์ (MISUMI Ø22)',
+  switchStyleAllHint: 'เปลี่ยนทั้งหมด',
+  switchPerItemLabel: 'เลือกชนิดของแต่ละปุ่ม',
   switchStylePush: 'ปุ่มกด (Push)',
   switchStyleSelector: 'สวิตช์บิด (Selector)',
   switchStyleEmergency: 'ปุ่มฉุกเฉิน (E-Stop)',
+  switchStylePushShort: 'ปุ่มกด',
+  switchStyleSelectorShort: 'บิด',
+  switchStyleEmergencyShort: 'E-Stop',
   addAirFilterBtn: 'ฟิลเตอร์อากาศ',
   fanFilterStyleLabel: 'ชุดพัดลม / ฟิลเตอร์อากาศ (MISUMI)',
   fanFilterOnly: 'พัดลมอย่างเดียว',
@@ -542,7 +552,7 @@ const EN: Translations = {
   themeDarkLabel: 'Dark',
 
   boxTitleShort: 'Open-Top Organizer Box',
-  enclosureTitleShort: 'Control Box (Monolithic · MISUMI Hinges)',
+  enclosureTitleShort: 'Control Box (Monolithic · Hinged Door)',
   orbitHint: 'Left-drag to orbit · Scroll to zoom · Right-drag to pan (True 1:1 mm scale)',
   warningBadge: (c) => `${c} DFM issue${c > 1 ? 's' : ''}`,
   showDock: 'Show Controls',
@@ -770,9 +780,14 @@ const EN: Translations = {
   downloadedBadge: 'Downloaded',
 
   switchStyleLabel: 'Switch Style (MISUMI Ø22)',
+  switchStyleAllHint: 'Apply to all',
+  switchPerItemLabel: 'Per-Switch Type',
   switchStylePush: 'Push Switch',
   switchStyleSelector: 'Selector Switch',
   switchStyleEmergency: 'Emergency Stop',
+  switchStylePushShort: 'Push',
+  switchStyleSelectorShort: 'Selector',
+  switchStyleEmergencyShort: 'E-Stop',
   addAirFilterBtn: 'Air Filter',
   fanFilterStyleLabel: 'Fan / Air Filter Assembly (MISUMI)',
   fanFilterOnly: 'Fan Only',
