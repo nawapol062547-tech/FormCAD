@@ -97,25 +97,30 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+const DIM_LABEL_CANVAS_W = 512;
+const DIM_LABEL_CANVAS_H = 128;
+const DIM_LABEL_ASPECT = DIM_LABEL_CANVAS_W / DIM_LABEL_CANVAS_H;
+
 function createDimensionLabelSprite(
   text: string,
   theme: ThemeMode,
   scaleFactor: number,
+  maxAnisotropy = 4,
 ): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = 300;
-  canvas.height = 76;
+  canvas.width = DIM_LABEL_CANVAS_W;
+  canvas.height = DIM_LABEL_CANVAS_H;
   const ctx = canvas.getContext('2d')!;
 
   const isDark = theme === 'dark';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Ultra-clean minimalist architectural hairline dimension tag
-  const padX = 22;
-  const padY = 14;
+  // Ultra-clean minimalist architectural hairline dimension tag (HiDPI 512x128)
+  const padX = 28;
+  const padY = 18;
   const rw = canvas.width - padX * 2;
   const rh = canvas.height - padY * 2;
-  const r = 10;
+  const r = 18;
 
   ctx.beginPath();
   ctx.moveTo(padX + r, padY);
@@ -129,20 +134,24 @@ function createDimensionLabelSprite(
   ctx.quadraticCurveTo(padX, padY, padX + r, padY);
   ctx.closePath();
 
-  ctx.fillStyle = isDark ? 'rgba(17, 20, 27, 0.88)' : 'rgba(255, 255, 255, 0.90)';
+  ctx.fillStyle = isDark ? 'rgba(17, 20, 27, 0.90)' : 'rgba(255, 255, 255, 0.93)';
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(20, 23, 31, 0.14)';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(20, 23, 31, 0.18)';
   ctx.stroke();
 
-  ctx.font = '600 28px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillStyle = isDark ? '#E5E7EB' : '#1E2430';
+  ctx.font = '700 48px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillStyle = isDark ? '#F3F4F6' : '#14171F';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
   tex.needsUpdate = true;
 
   const mat = new THREE.SpriteMaterial({
@@ -153,8 +162,43 @@ function createDimensionLabelSprite(
   });
   const sprite = new THREE.Sprite(mat);
   sprite.renderOrder = 20;
-  sprite.scale.set(0.84 * scaleFactor, 0.215 * scaleFactor, 1);
+  sprite.userData.isDimensionLabel = true;
+  sprite.userData.aspect = DIM_LABEL_ASPECT;
+  sprite.scale.set(0.84 * scaleFactor, (0.84 / DIM_LABEL_ASPECT) * scaleFactor, 1);
   return sprite;
+}
+
+function updateDimensionLabelScales(
+  guidesGroup: THREE.Group | null,
+  camera: THREE.PerspectiveCamera,
+): void {
+  if (!guidesGroup) return;
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  guidesGroup.traverse((obj) => {
+    if (!(obj instanceof THREE.Sprite) || !obj.userData.isDimensionLabel) return;
+    const anchor = obj.userData.anchorBase as THREE.Vector3 | undefined;
+    const outDir = obj.userData.anchorOutDir as THREE.Vector3 | undefined;
+    const outAxis = obj.userData.anchorOutAxis as 'h' | 'w' | undefined;
+    const refPos = anchor ?? obj.position;
+    const dist = Math.max(0.9, camera.position.distanceTo(refPos));
+    const visibleH = 2 * dist * tanHalfFov;
+    // Smoothly scale text smaller when zooming out and larger when zooming in,
+    // while compensating perspective foreshortening so labels stay crisp & readable at every zoom.
+    const screenHeightFrac = THREE.MathUtils.clamp(
+      0.044 * Math.pow(7.0 / dist, 0.35),
+      0.024,
+      0.062,
+    );
+    const aspect = typeof obj.userData.aspect === 'number' ? obj.userData.aspect : DIM_LABEL_ASPECT;
+    const worldH = visibleH * screenHeightFrac;
+    const worldW = worldH * aspect;
+    obj.scale.set(worldW, worldH, 1);
+
+    if (anchor && outDir) {
+      const margin = outAxis === 'w' ? worldW * 0.56 : worldH * 0.72;
+      obj.position.copy(anchor).addScaledVector(outDir, margin);
+    }
+  });
 }
 
 function disposeGuidesGroup(group: THREE.Group): void {
@@ -178,6 +222,7 @@ function buildDimensionGuides(
   heightMm: number,
   depthMm: number,
   theme: ThemeMode,
+  maxAnisotropy = 4,
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'cad_dimension_guides';
@@ -211,8 +256,12 @@ function buildDimensionGuides(
     `W ${Math.round(widthMm)} mm`,
     theme,
     labelScale,
+    maxAnisotropy,
   );
-  wLabel.position.set(0, 0.05, zFront + 0.14 * labelScale);
+  wLabel.userData.anchorBase = new THREE.Vector3(0, 0.04, zFront);
+  wLabel.userData.anchorOutDir = new THREE.Vector3(0, 0, 1);
+  wLabel.userData.anchorOutAxis = 'h';
+  wLabel.position.set(0, 0.04, zFront + 0.14 * labelScale);
   group.add(wLabel);
 
   // 2. Depth (D) dimension line & numeric label along right base
@@ -224,8 +273,12 @@ function buildDimensionGuides(
     `D ${Math.round(depthMm)} mm`,
     theme,
     labelScale,
+    maxAnisotropy,
   );
-  dLabel.position.set(xRight + 0.18 * labelScale, 0.05, 0);
+  dLabel.userData.anchorBase = new THREE.Vector3(xRight, 0.04, 0);
+  dLabel.userData.anchorOutDir = new THREE.Vector3(1, 0, 0);
+  dLabel.userData.anchorOutAxis = 'w';
+  dLabel.position.set(xRight + 0.18 * labelScale, 0.04, 0);
   group.add(dLabel);
 
   // 3. Height (H) vertical dimension line & numeric label along front-left corner
@@ -238,7 +291,11 @@ function buildDimensionGuides(
     `H ${Math.round(heightMm)} mm`,
     theme,
     labelScale,
+    maxAnisotropy,
   );
+  hLabel.userData.anchorBase = new THREE.Vector3(xLeft, h / 2, zLeftCorner);
+  hLabel.userData.anchorOutDir = new THREE.Vector3(-1, 0, 0);
+  hLabel.userData.anchorOutAxis = 'w';
   hLabel.position.set(xLeft - 0.16 * labelScale, h / 2, zLeftCorner);
   group.add(hLabel);
 
@@ -401,7 +458,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     scene.environment = envRT.texture;
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.05, 100);
+    const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.25, 80);
     camera.position.set(5.8, 4.3, 6.8);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -435,6 +492,19 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     rimLight.position.set(-7.5, 5.5, -6.5);
     scene.add(rimLight);
 
+    const FLOOR_Y = -0.032;
+    const GRID_Y = -0.022;
+    const CONTACT_SHADOW_Y = -0.014;
+
+    const configureGridHelper = (grid: THREE.GridHelper) => {
+      grid.position.y = GRID_Y;
+      grid.renderOrder = 1;
+      const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+      for (const m of mats) {
+        m.depthWrite = false;
+      }
+    };
+
     const floorGeo = new THREE.PlaneGeometry(50, 50);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0xe6ebf1,
@@ -443,12 +513,12 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = -0.006;
+    floorMesh.position.y = FLOOR_Y;
     floorMesh.receiveShadow = !isSoftwareGl;
     scene.add(floorMesh);
 
     let gridHelper = new THREE.GridHelper(18, 36, 0xbfc8d6, 0xd4dce6);
-    gridHelper.position.y = 0.001;
+    configureGridHelper(gridHelper);
     scene.add(gridHelper);
 
     const shadowTex = createContactShadowTexture();
@@ -461,7 +531,8 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
     });
     const contactShadowMesh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
     contactShadowMesh.rotation.x = -Math.PI / 2;
-    contactShadowMesh.position.y = 0.004;
+    contactShadowMesh.position.y = CONTACT_SHADOW_Y;
+    contactShadowMesh.renderOrder = 2;
     scene.add(contactShadowMesh);
 
     const modelHolder = new THREE.Group();
@@ -576,6 +647,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         }
 
         controls.update();
+        updateDimensionLabelScales(activeGuidesGroup, camera);
         renderer.render(scene, camera);
 
         const done = () => {
@@ -630,8 +702,15 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
           ? Math.min(340, p.boxParams.depth)
           : p.enclosureParams.depth;
 
-      activeGuidesGroup = buildDimensionGuides(wMm, hMm, dMm, p.theme);
+      activeGuidesGroup = buildDimensionGuides(
+        wMm,
+        hMm,
+        dMm,
+        p.theme,
+        renderer.capabilities.getMaxAnisotropy(),
+      );
       scene.add(activeGuidesGroup);
+      updateDimensionLabelScales(activeGuidesGroup, camera);
       requestRender();
     };
 
@@ -657,7 +736,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         isDark ? 0x252a35 : 0xd6dae2,
         isDark ? 0x171b24 : 0xe6e8ed,
       );
-      gridHelper.position.y = 0.001;
+      configureGridHelper(gridHelper);
       gridHelper.visible = floorMesh.visible;
       scene.add(gridHelper);
 
@@ -1071,6 +1150,7 @@ export const CadViewport3D: React.FC<CadViewport3DProps> = ({
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
         controls.update();
+        updateDimensionLabelScales(activeGuidesGroup, camera);
         renderer.render(scene, camera);
         requestRender();
       }
