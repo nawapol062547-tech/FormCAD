@@ -229,13 +229,7 @@ function normalizeLoadedEnclosure(raw?: Partial<EnclosureParams>): EnclosurePara
       ? src.rearDoorMode
       : 'auto';
   const rearDoorHingeSide = src.rearDoorHingeSide === 'left' ? 'left' : 'right';
-  const rearDoorHandleType =
-    src.rearDoorHandleType === 't_handle' ||
-    src.rearDoorHandleType === 'cam_lock' ||
-    src.rearDoorHandleType === 'none' ||
-    src.rearDoorHandleType === 'swing_handle'
-      ? src.rearDoorHandleType
-      : 'swing_handle';
+  const rearDoorHandleType = 'none' as const;
   return {
     width: safeFinite(src.width, DEFAULT_ENCLOSURE_PARAMS.width, 160, 800),
     height: safeFinite(src.height, DEFAULT_ENCLOSURE_PARAMS.height, 160, 800),

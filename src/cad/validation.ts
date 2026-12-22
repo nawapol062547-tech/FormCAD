@@ -51,12 +51,7 @@ export function resolveRearDoorConfig(
         : params.width > ENCLOSURE_DOUBLE_DOOR_THRESHOLD_MM;
   const hingeSide: RearDoorHingeSide =
     params.rearDoorHingeSide === 'left' ? 'left' : 'right';
-  const handleType: RearDoorHandleType =
-    params.rearDoorHandleType === 't_handle' ||
-    params.rearDoorHandleType === 'cam_lock' ||
-    params.rearDoorHandleType === 'none'
-      ? params.rearDoorHandleType
-      : 'swing_handle';
+  const handleType: RearDoorHandleType = 'none';
   return { mode, hasDoor, isDoubleDoor, hingeSide, handleType };
 }
 
