@@ -511,9 +511,9 @@ const TH: Translations = {
   switchStyleEmergencyShort: 'E-Stop',
   addAirFilterBtn: 'ฟิลเตอร์อากาศ',
   fanFilterStyleLabel: 'ชุดพัดลม / ฟิลเตอร์อากาศ (MISUMI)',
-  fanFilterOnly: 'พัดลมอย่างเดียว',
+  fanFilterOnly: 'พัดลมระบายอากาศ',
   fanWithFilter: 'พัดลม + ฟิลเตอร์',
-  airFilterOnly: 'ฟิลเตอร์อากาศอย่างเดียว',
+  airFilterOnly: 'ฟิลเตอร์อากาศ',
   equipTypeAirFilter: 'ฟิลเตอร์อากาศ (MISUMI E-SFG)',
 
   manualEditBtn: 'แก้ไข Manual',
@@ -790,9 +790,9 @@ const EN: Translations = {
   switchStyleEmergencyShort: 'E-Stop',
   addAirFilterBtn: 'Air Filter',
   fanFilterStyleLabel: 'Fan / Air Filter Assembly (MISUMI)',
-  fanFilterOnly: 'Fan Only',
+  fanFilterOnly: 'Cooling Fan',
   fanWithFilter: 'Fan + Air Filter',
-  airFilterOnly: 'Air Filter Only',
+  airFilterOnly: 'Air Filter',
   equipTypeAirFilter: 'Air Filter (MISUMI E-SFG)',
 
   manualEditBtn: 'Manual Edit',

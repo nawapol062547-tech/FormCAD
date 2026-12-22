@@ -441,17 +441,50 @@ export function fitAndPlaceEquipmentOnFace<T extends FaceEquipmentItem>(
   }
 
   // Build dense vertical & horizontal candidates including exact edge-hugging offsets next to existing boxes
-  const yCandidates: number[] = [
-    0,
-    clampV(startY + (newHh * 2 + 24)),
-    clampV(startY - (newHh * 2 + 24)),
-    clampV(maxV * 0.65),
-    clampV(-maxV * 0.65),
-    clampV(maxV * 0.35),
-    clampV(-maxV * 0.35),
-    clampV(maxV),
-    clampV(-maxV),
-  ];
+  const isVerticalFace = targetFace !== 'top' && targetFace !== 'bottom';
+  const isAirFilterItem =
+    nextItem.type === 'fan' && nextItem.filterStyle === 'air_filter_only';
+  const isCoolingFanItem =
+    nextItem.type === 'fan' && nextItem.filterStyle !== 'air_filter_only';
+
+  const yCandidates: number[] =
+    isVerticalFace && isAirFilterItem
+      ? [
+          clampV(-maxV * 0.72),
+          clampV(-maxV),
+          clampV(-maxV * 0.45),
+          clampV(-maxV * 0.25),
+          ...existingBoxes.map((b) => clampV(b.cy + b.hh + newHh + 16)).filter((y) => y <= 0),
+          ...existingBoxes.map((b) => clampV(b.cy - b.hh - newHh - 16)).filter((y) => y <= 0),
+          0,
+          clampV(maxV * 0.35),
+          clampV(maxV * 0.65),
+          clampV(maxV),
+        ]
+      : isVerticalFace && isCoolingFanItem
+        ? [
+            clampV(maxV * 0.72),
+            clampV(maxV),
+            clampV(maxV * 0.45),
+            clampV(maxV * 0.25),
+            ...existingBoxes.map((b) => clampV(b.cy - b.hh - newHh - 16)).filter((y) => y >= 0),
+            ...existingBoxes.map((b) => clampV(b.cy + b.hh + newHh + 16)).filter((y) => y >= 0),
+            0,
+            clampV(-maxV * 0.35),
+            clampV(-maxV * 0.65),
+            clampV(-maxV),
+          ]
+        : [
+            0,
+            clampV(startY + (newHh * 2 + 24)),
+            clampV(startY - (newHh * 2 + 24)),
+            clampV(maxV * 0.65),
+            clampV(-maxV * 0.65),
+            clampV(maxV * 0.35),
+            clampV(-maxV * 0.35),
+            clampV(maxV),
+            clampV(-maxV),
+          ];
   for (const b of existingBoxes) {
     yCandidates.push(clampV(b.cy - b.hh - newHh - 16));
     yCandidates.push(clampV(b.cy + b.hh + newHh + 16));
@@ -992,7 +1025,7 @@ export function computeEnclosureLayout(
           label: item.filterStyle === 'air_filter_only' ? `FLT-${idx + 1}` : `FAN-${idx + 1}`,
           kind: 'fan',
           equipmentId: item.id,
-          filterStyle: item.filterStyle ?? 'fan_with_filter',
+          filterStyle: item.filterStyle ?? 'fan_only',
           boltPitch,
         });
 

@@ -352,14 +352,14 @@ export function createDefaultEquipmentItem(
       face,
       enabled: true,
       presetId: 'fan_80',
-      filterStyle: 'fan_with_filter',
+      filterStyle: 'fan_only',
       fanDiameter: 76,
       boltPitch: 71.5,
       boltHoleDiameter: 4.5,
       count: 1,
       spacing: 96,
       offsetX: 0,
-      offsetY: face === 'left' || face === 'right' ? 80 : 0,
+      offsetY: face === 'top' || face === 'bottom' ? 0 : 120,
     };
     return item;
   }
