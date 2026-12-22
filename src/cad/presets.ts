@@ -421,7 +421,7 @@ export const DEFAULT_ENCLOSURE_PARAMS: EnclosureParams = {
   includeRearCoverInExport: true,
   rearDoorMode: 'auto',
   rearDoorHingeSide: 'right',
-  rearDoorHandleType: 'swing_handle',
+  rearDoorHandleType: 'none',
   equipment: [
     {
       id: 'plc_front_default',

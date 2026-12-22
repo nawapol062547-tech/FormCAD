@@ -40,7 +40,6 @@ import type {
   EnclosureParams,
   FaceEquipmentItem,
   FaceEquipmentType,
-  RearDoorHandleType,
   RearDoorHingeSide,
   RearDoorMode,
 } from '../cad/types';
@@ -381,42 +380,6 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                         data-testid={`rear-door-hinge-${sideVal}`}
                         onClick={() => patch({ rearDoorHingeSide: sideVal })}
                         className={`py-1.5 px-2 rounded-md text-[12px] font-medium transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
-                            : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Rear Door Handle / Latch Style Selector */}
-            {rearDoorCfg.hasDoor && (
-              <div className="space-y-1.5">
-                <span className="block text-[12.5px] font-medium text-[#555E6F] dark:text-[#9CA3B5]">
-                  {t.encRearDoorHandleLabel}
-                </span>
-                <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F1F2F5] dark:bg-[#161A22] p-0.5">
-                  {(
-                    [
-                      ['swing_handle', t.rearDoorHandleSwing],
-                      ['t_handle', t.rearDoorHandleT],
-                      ['cam_lock', t.rearDoorHandleCam],
-                      ['none', t.rearDoorHandleNone],
-                    ] as Array<[RearDoorHandleType, string]>
-                  ).map(([handleVal, label]) => {
-                    const active = rearDoorCfg.handleType === handleVal;
-                    return (
-                      <button
-                        key={handleVal}
-                        type="button"
-                        data-testid={`rear-door-handle-${handleVal}`}
-                        onClick={() => patch({ rearDoorHandleType: handleVal })}
-                        className={`py-1.5 px-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap truncate ${
                           active
                             ? 'bg-white dark:bg-[#232936] text-[#14171F] dark:text-[#F3F4F6] shadow-2xs font-semibold'
                             : 'text-[#6B7280] dark:text-[#8E96A4] hover:text-[#14171F] dark:hover:text-[#F3F4F6]'

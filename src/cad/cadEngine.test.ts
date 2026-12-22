@@ -2084,31 +2084,27 @@ test('custom rear door modes (single/double/none), hinge side (left/right), and 
   );
   disposeObject3D(leftHingeGroup);
 
-  // 5. All 4 handle types build cleanly; 'none' omits handle preview meshes
-  const countPreviewMeshes = (handleType: EnclosureParams['rearDoorHandleType']) => {
-    const g = buildElectricalEnclosureGroup(
-      { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorHandleType: handleType },
-      'a5052',
-      { showPreviewHardware: true, includeAnalyticBrep: false },
-    );
-    let count = 0;
-    const pivot = g.getObjectByName('rear_door_left_pivot')!;
-    pivot.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.userData.exportable === false) {
-        const pos = o.geometry.getAttribute('position');
-        for (let i = 0; i < pos.count; i++) {
-          assert.ok(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)));
+  // 5. Rear door emits zero door handle/lock meshes across single and double doors
+  for (const rearDoorMode of ['single', 'double'] as const) {
+    for (const handleType of ['none', 'swing_handle', 't_handle', 'cam_lock'] as const) {
+      const g = buildElectricalEnclosureGroup(
+        { ...DEFAULT_ENCLOSURE_PARAMS, rearDoorMode, rearDoorHandleType: handleType },
+        'a5052',
+        { showPreviewHardware: true, includeAnalyticBrep: false },
+      );
+      const handleObjects: string[] = [];
+      g.traverse((o) => {
+        if (o.name.startsWith('door_swing_handle_')) {
+          handleObjects.push(o.name);
         }
-        count++;
-      }
-    });
-    disposeObject3D(g);
-    return count;
-  };
-  const noneMeshes = countPreviewMeshes('none');
-  for (const h of ['swing_handle', 't_handle', 'cam_lock'] as const) {
-    const cnt = countPreviewMeshes(h);
-    assert.ok(cnt > noneMeshes, `Handle style "${h}" (${cnt}) must emit more preview meshes than "none" (${noneMeshes})`);
+      });
+      assert.deepEqual(
+        handleObjects,
+        [],
+        `Expected zero door handle/lock meshes (${rearDoorMode}, ${handleType}), found: ${handleObjects.join(', ')}`,
+      );
+      disposeObject3D(g);
+    }
   }
 });
 
