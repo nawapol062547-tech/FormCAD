@@ -1154,14 +1154,19 @@ export function buildElectricalEnclosureGroup(
         metalness: 0.08,
       });
       const filterFrameMat = new THREE.MeshStandardMaterial({
-        color: 0x3f4652,
-        roughness: 0.55,
-        metalness: 0.14,
+        color: 0xcbd2dc,
+        roughness: 0.46,
+        metalness: 0.06,
       });
       const filterFoamMat = new THREE.MeshStandardMaterial({
         color: 0x1b1f27,
         roughness: 0.96,
         metalness: 0.02,
+      });
+      const fanBladeMat = new THREE.MeshStandardMaterial({
+        color: 0x343c4a,
+        roughness: 0.38,
+        metalness: 0.28,
       });
 
       for (const h of switches) {
@@ -1430,10 +1435,10 @@ export function buildElectricalEnclosureGroup(
         faceGroup.add(swGroup);
       }
 
-      // MISUMI Axial Cooling Fan (OMRON R87F / MISUMI E-1238) & Louvered Air Filter (MISUMI E-SFG)
+      // MISUMI Axial Cooling Fan (open-blade, no front guard) & Louvered Air Filter (MISUMI E-SFG)
       for (const f of fans) {
         const rad = f.diameter / 2;
-        const filterStyle = f.filterStyle ?? 'fan_with_filter';
+        const filterStyle = f.filterStyle ?? 'fan_only';
         const showFanBody = filterStyle !== 'air_filter_only';
         const showAirFilter = filterStyle === 'fan_with_filter' || filterStyle === 'air_filter_only';
         const boltPitch = f.boltPitch ?? Math.round(f.diameter * 0.94);
@@ -1446,31 +1451,41 @@ export function buildElectricalEnclosureGroup(
             : `misumi_fan_assembly_${f.label}`;
         fanAssembly.position.set(f.x, f.y, 0);
 
-        // 4x Exterior M4 stainless mounting screws seated on the 4 corner bolt holes
-        const halfP = boltPitch / 2;
-        const screwGeo = new THREE.CylinderGeometry(3.2, 3.2, 1.8, 14);
-        screwGeo.rotateX(Math.PI / 2);
-        for (const [bx, by] of [
-          [-halfP, -halfP],
-          [halfP, -halfP],
-          [halfP, halfP],
-          [-halfP, halfP],
-        ] as const) {
-          const sc = new THREE.Mesh(screwGeo, mats.chrome);
-          sc.position.set(bx, by, showAirFilter ? 6.2 : 1.0);
-          sc.userData.exportable = false;
-          fanAssembly.add(sc);
-        }
-
         if (showFanBody) {
+          // 4x Exterior M4 stainless mounting screws seated flush on the 4 corner bolt holes (no front fan guard)
+          if (!showAirFilter) {
+            const halfP = boltPitch / 2;
+            const screwGeo = new THREE.CylinderGeometry(3.2, 3.2, 1.8, 14);
+            screwGeo.rotateX(Math.PI / 2);
+            for (const [bx, by] of [
+              [-halfP, -halfP],
+              [halfP, -halfP],
+              [halfP, halfP],
+              [-halfP, halfP],
+            ] as const) {
+              const sc = new THREE.Mesh(screwGeo, mats.chrome);
+              sc.position.set(bx, by, 1.0);
+              sc.userData.exportable = false;
+              fanAssembly.add(sc);
+            }
+
+            // Sleek flush circular intake trim ring framing the open fan bore (no guard bars)
+            const trimRingGeo = new THREE.RingGeometry(rad, rad + 2.8, 36);
+            const trimRing = new THREE.Mesh(trimRingGeo, mats.darkPlastic);
+            trimRing.position.set(0, 0, 0.25);
+            trimRing.userData.exportable = false;
+            fanAssembly.add(trimRing);
+          }
+
           // Internal Die-Cast Axial Cooling Fan (OMRON R87F / MISUMI E-1238):
-          // Recessed neatly behind the panel wall so it never blocks the cutout geometry!
+          // Recessed neatly behind the panel wall with clearly visible open blades & chrome rotor hub!
           const fanDepth = Math.min(25, Math.max(14, sideDepth * 0.22));
           const fanZ = -(t + fanDepth / 2 + 0.5);
           const fanSub = new THREE.Group();
+          fanSub.name = `cooling_fan_body_${f.label}`;
           fanSub.position.set(0, 0, fanZ);
 
-          // Square outer frame walls (4 perimeter rails leaving circular bore open)
+          // Square outer frame walls (4 perimeter rails leaving circular bore completely open)
           const railT = Math.max(3.5, (frameSpan - f.diameter) * 0.55);
           const hRailGeo = new THREE.BoxGeometry(frameSpan, railT, fanDepth);
           const vRailGeo = new THREE.BoxGeometry(railT, frameSpan - railT * 2, fanDepth);
@@ -1487,12 +1502,19 @@ export function buildElectricalEnclosureGroup(
             fanSub.add(rMesh);
           }
 
-          // Central brushless motor hub + 4 stator spider struts
-          const hubGeo = new THREE.CylinderGeometry(rad * 0.30, rad * 0.30, fanDepth * 0.72, 22);
+          // Central brushless motor hub + brushed-metal center rotor cap + 4 rear stator struts
+          const hubGeo = new THREE.CylinderGeometry(rad * 0.30, rad * 0.30, fanDepth * 0.72, 24);
           hubGeo.rotateX(Math.PI / 2);
           const hub = new THREE.Mesh(hubGeo, mats.darkPlastic);
           hub.userData.exportable = false;
           fanSub.add(hub);
+
+          const hubCapGeo = new THREE.CylinderGeometry(rad * 0.20, rad * 0.22, 1.4, 24);
+          hubCapGeo.rotateX(Math.PI / 2);
+          const hubCap = new THREE.Mesh(hubCapGeo, mats.chrome);
+          hubCap.position.set(0, 0, fanDepth * 0.37);
+          hubCap.userData.exportable = false;
+          fanSub.add(hubCap);
 
           const strutGeo = new THREE.BoxGeometry(rad * 1.9, 2.2, 2.0);
           for (const ang of [Math.PI / 4, -Math.PI / 4]) {
@@ -1503,16 +1525,16 @@ export function buildElectricalEnclosureGroup(
             fanSub.add(strut);
           }
 
-          // 7 swept axial impeller blades
+          // 7 high-contrast graphite swept axial impeller blades
           const bladeCount = 7;
-          const bladeGeo = new THREE.BoxGeometry(rad * 0.68, rad * 0.24, 2.0);
+          const bladeGeo = new THREE.BoxGeometry(rad * 0.66, rad * 0.26, 2.2);
           for (let b = 0; b < bladeCount; b++) {
             const angle = (b / bladeCount) * Math.PI * 2;
             const bladeHolder = new THREE.Group();
             bladeHolder.rotation.z = angle;
-            const blade = new THREE.Mesh(bladeGeo, mats.darkPlastic);
-            blade.position.set(rad * 0.56, 0, 1.2);
-            blade.rotation.x = 0.44;
+            const blade = new THREE.Mesh(bladeGeo, fanBladeMat);
+            blade.position.set(rad * 0.56, 0, 1.8);
+            blade.rotation.x = 0.46;
             blade.userData.exportable = false;
             bladeHolder.add(blade);
             fanSub.add(bladeHolder);
@@ -1522,48 +1544,91 @@ export function buildElectricalEnclosureGroup(
         }
 
         if (showAirFilter) {
-          // MISUMI E-SFG Snap-On Louvered Shutter Air Filter Assembly:
-          // Outer chamfered ABS bezel frame + recessed dust-filter foam media + downward-angled louver slats
-          const hoodOuter = frameSpan + 6;
-          const hoodDepth = 7.2;
-          const borderW = Math.max(5.5, (hoodOuter - f.diameter * 0.9) * 0.5);
+          // MISUMI E-SFG Snap-On Louvered Shutter Air Filter Assembly (RAL 7035 Light Gray):
+          // Stepped square outer flange + chamfered snap-in hood + recessed dark dust-filter foam + downward louver slats
+          const hoodGroup = new THREE.Group();
+          hoodGroup.name = `air_filter_louver_hood_${f.label}`;
+          const hoodOuter = frameSpan + 10;
+          const hoodDepth = 9.0;
+          const borderW = Math.max(6.5, (hoodOuter - f.diameter * 0.88) * 0.5);
           const innerSpan = Math.max(20, hoodOuter - borderW * 2);
 
-          // 4 outer bezel bars (top, bottom, left, right) seated flush on exterior panel face
+          // Stepped base mounting flange seated flush on exterior panel face (concealing mounting screws)
+          const flangeOuter = hoodOuter + 4;
+          const flangeDepth = 2.2;
+          const flangeBorder = borderW + 2;
+          const flangeTopGeo = new THREE.BoxGeometry(flangeOuter, flangeBorder, flangeDepth);
+          const flangeSideGeo = new THREE.BoxGeometry(flangeBorder, innerSpan, flangeDepth);
+          for (const sy of [-1, 1]) {
+            const fBar = new THREE.Mesh(flangeTopGeo, filterFrameMat);
+            fBar.position.set(0, sy * (flangeOuter / 2 - flangeBorder / 2), flangeDepth / 2);
+            fBar.userData.exportable = false;
+            hoodGroup.add(fBar);
+          }
+          for (const sx of [-1, 1]) {
+            const fBar = new THREE.Mesh(flangeSideGeo, filterFrameMat);
+            fBar.position.set(sx * (flangeOuter / 2 - flangeBorder / 2), 0, flangeDepth / 2);
+            fBar.userData.exportable = false;
+            hoodGroup.add(fBar);
+          }
+
+          // 4 main protruding RAL 7035 louver bezel bars
           const topBarGeo = new THREE.BoxGeometry(hoodOuter, borderW, hoodDepth);
           const sideBarGeo = new THREE.BoxGeometry(borderW, innerSpan, hoodDepth);
           for (const sy of [-1, 1]) {
             const bar = new THREE.Mesh(topBarGeo, filterFrameMat);
             bar.position.set(0, sy * (hoodOuter / 2 - borderW / 2), hoodDepth / 2);
             bar.userData.exportable = false;
-            fanAssembly.add(bar);
+            hoodGroup.add(bar);
           }
           for (const sx of [-1, 1]) {
             const bar = new THREE.Mesh(sideBarGeo, filterFrameMat);
             bar.position.set(sx * (hoodOuter / 2 - borderW / 2), 0, hoodDepth / 2);
             bar.userData.exportable = false;
-            fanAssembly.add(bar);
+            hoodGroup.add(bar);
           }
 
           // Dark reticulated polyurethane dust-filter media pad seated inside the bezel
-          const foamGeo = new THREE.BoxGeometry(innerSpan, innerSpan, 2.0);
+          const foamGeo = new THREE.BoxGeometry(innerSpan, innerSpan, 2.2);
           const foam = new THREE.Mesh(foamGeo, filterFoamMat);
-          foam.position.set(0, 0, 1.4);
+          foam.position.set(0, 0, 1.8);
           foam.userData.exportable = false;
-          fanAssembly.add(foam);
+          hoodGroup.add(foam);
 
           // Angled downward-sloping weather/dust louver slats across the intake opening
-          const slatCount = Math.max(5, Math.min(9, Math.round(innerSpan / 11)));
+          const slatCount = Math.max(5, Math.min(9, Math.round(innerSpan / 10.5)));
           const slatPitch = innerSpan / (slatCount + 0.5);
-          const slatGeo = new THREE.BoxGeometry(innerSpan - 1.0, Math.min(7.5, slatPitch * 0.78), 1.6);
+          const slatGeo = new THREE.BoxGeometry(innerSpan - 1.0, Math.min(8.0, slatPitch * 0.8), 1.8);
           for (let s = 0; s < slatCount; s++) {
             const sy = -innerSpan / 2 + slatPitch * (s + 0.75);
             const slat = new THREE.Mesh(slatGeo, filterFrameMat);
-            slat.position.set(0, sy, 4.8);
-            slat.rotation.x = 0.52; // sloped downward outward to shed dust & water spray
+            slat.position.set(0, sy, 5.8);
+            slat.rotation.x = 0.54; // sloped downward outward to shed dust & water spray
             slat.userData.exportable = false;
-            fanAssembly.add(slat);
+            hoodGroup.add(slat);
           }
+
+          // Slim interior filter-retainer ring behind panel wall (distinct from deep axial fan housing)
+          if (!showFanBody) {
+            const retDepth = 4.0;
+            const retTopGeo = new THREE.BoxGeometry(frameSpan, 5.0, retDepth);
+            const retSideGeo = new THREE.BoxGeometry(5.0, Math.max(10, frameSpan - 10), retDepth);
+            const retZ = -(t + retDepth / 2 + 0.3);
+            for (const sy of [-1, 1]) {
+              const bar = new THREE.Mesh(retTopGeo, filterFrameMat);
+              bar.position.set(0, sy * (frameSpan / 2 - 2.5), retZ);
+              bar.userData.exportable = false;
+              hoodGroup.add(bar);
+            }
+            for (const sx of [-1, 1]) {
+              const bar = new THREE.Mesh(retSideGeo, filterFrameMat);
+              bar.position.set(sx * (frameSpan / 2 - 2.5), 0, retZ);
+              bar.userData.exportable = false;
+              hoodGroup.add(bar);
+            }
+          }
+
+          fanAssembly.add(hoodGroup);
         }
 
         faceGroup.add(fanAssembly);

@@ -266,22 +266,24 @@ export const FanEquipmentEditor: React.FC<BaseEditorProps<FanFaceEquipment>> = (
   t,
   onUpdate,
 }) => {
-  const activeFilterStyle = item.filterStyle ?? 'fan_with_filter';
+  const activeFilterStyle = item.filterStyle ?? 'fan_only';
   return (
     <div className="space-y-3.5 pt-2.5 border-t border-[#E4E9F0] dark:border-[#253247]">
       <div>
         <span className="block text-[12.5px] font-medium text-[#4C5667] dark:text-[#94A3B8] mb-1.5">
           {t.fanFilterStyleLabel}
         </span>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-2 gap-1.5">
           {(
             [
               { id: 'fan_only', label: t.fanFilterOnly },
-              { id: 'fan_with_filter', label: t.fanWithFilter },
               { id: 'air_filter_only', label: t.airFilterOnly },
             ] as const
           ).map((opt) => {
-            const active = activeFilterStyle === opt.id;
+            const active =
+              opt.id === 'air_filter_only'
+                ? activeFilterStyle === 'air_filter_only'
+                : activeFilterStyle !== 'air_filter_only';
             return (
               <button
                 key={opt.id}

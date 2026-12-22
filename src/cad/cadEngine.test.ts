@@ -2650,6 +2650,105 @@ test('single SwitchFaceEquipment group supports mixed per-switch styles (push, s
   assert.deepEqual(swLabels, ['Push Switch', 'Selector Switch', 'Emergency Stop']);
 });
 
+test('Cooling Fan (guardless, top) and Air Filter (louvered, bottom) are visually distinct and respect top/bottom placement', () => {
+  // 1. Default Fan item is guardless ('fan_only') and placed in upper zone (offsetY > 0) on vertical faces
+  const defaultLeftFan = createDefaultEquipmentItem('fan', 'left', 'fan_top') as FanFaceEquipment;
+  assert.equal(defaultLeftFan.filterStyle, 'fan_only', 'Default fan must be guardless fan_only');
+  assert.ok(defaultLeftFan.offsetY > 0, `Default fan on left wall must be in upper zone, got ${defaultLeftFan.offsetY}`);
+
+  // 2. Adding Air Filter to vertical faces places it in lower zone (offsetY < 0), even on right wall with bottom cables
+  for (const face of ['left', 'right', 'rear'] as const) {
+    const rawFilter: FanFaceEquipment = {
+      ...(createDefaultEquipmentItem('fan', face, `flt_${face}`) as FanFaceEquipment),
+      filterStyle: 'air_filter_only',
+      offsetY: -120,
+    };
+    const placedFilter = fitAndPlaceEquipmentOnFace(DEFAULT_ENCLOSURE_PARAMS, rawFilter, face);
+    assert.ok(
+      placedFilter.offsetY < 0,
+      `Air Filter placed on ${face} wall must be in bottom half (offsetY < 0), got ${placedFilter.offsetY}`,
+    );
+
+    const rawFan: FanFaceEquipment = {
+      ...(createDefaultEquipmentItem('fan', face, `fan_${face}`) as FanFaceEquipment),
+      filterStyle: 'fan_only',
+      offsetY: 120,
+    };
+    const placedFan = fitAndPlaceEquipmentOnFace(
+      { ...DEFAULT_ENCLOSURE_PARAMS, equipment: [...DEFAULT_ENCLOSURE_PARAMS.equipment, placedFilter] },
+      rawFan,
+      face,
+    );
+    assert.ok(
+      placedFan.offsetY > 0,
+      `Cooling Fan placed on ${face} wall must be in top half (offsetY > 0), got ${placedFan.offsetY}`,
+    );
+    assert.ok(
+      placedFan.offsetY > placedFilter.offsetY,
+      `Cooling Fan (${placedFan.offsetY}) must sit above Air Filter (${placedFilter.offsetY}) on ${face} wall`,
+    );
+  }
+
+  // 3. 3D preview hardware for Fan (fan_only) has open fan body and NO louver/guard hood;
+  //    Air Filter (air_filter_only) has louver hood and NO fan body
+  const topFan = fitAndPlaceEquipmentOnFace(
+    DEFAULT_ENCLOSURE_PARAMS,
+    {
+      ...(createDefaultEquipmentItem('fan', 'left', 'top_fan') as FanFaceEquipment),
+      filterStyle: 'fan_only',
+      offsetY: 120,
+    },
+    'left',
+  );
+  const bottomFilter = fitAndPlaceEquipmentOnFace(
+    { ...DEFAULT_ENCLOSURE_PARAMS, equipment: [...DEFAULT_ENCLOSURE_PARAMS.equipment, topFan] },
+    {
+      ...(createDefaultEquipmentItem('fan', 'left', 'bot_flt') as FanFaceEquipment),
+      filterStyle: 'air_filter_only',
+      offsetY: -120,
+    },
+    'left',
+  );
+  const params: EnclosureParams = {
+    ...DEFAULT_ENCLOSURE_PARAMS,
+    equipment: [...DEFAULT_ENCLOSURE_PARAMS.equipment, topFan, bottomFilter],
+  };
+  const group = buildElectricalEnclosureGroup(params, 'a5052', {
+    showPreviewHardware: true,
+    includeAnalyticBrep: false,
+  });
+  const fanAssembly = group.getObjectByName('misumi_fan_assembly_FAN-1');
+  const fltAssembly = group.getObjectByName('misumi_air_filter_FLT-1');
+  assert.ok(fanAssembly, 'Expected misumi_fan_assembly_FAN-1 in 3D scene');
+  assert.ok(fltAssembly, 'Expected misumi_air_filter_FLT-1 in 3D scene');
+  assert.ok(
+    fanAssembly!.getObjectByName('cooling_fan_body_FAN-1'),
+    'Guardless Cooling Fan must render open cooling_fan_body',
+  );
+  assert.equal(
+    fanAssembly!.getObjectByName('air_filter_louver_hood_FAN-1'),
+    undefined,
+    'Guardless Cooling Fan must NOT render any louver/filter guard hood',
+  );
+  assert.ok(
+    fltAssembly!.getObjectByName('air_filter_louver_hood_FLT-1'),
+    'Air Filter must render louvered air_filter_louver_hood',
+  );
+  assert.equal(
+    fltAssembly!.getObjectByName('cooling_fan_body_FLT-1'),
+    undefined,
+    'Air Filter must NOT render a cooling fan body',
+  );
+  disposeObject3D(group);
+
+  // 4. 2D Drawing clearly labels them distinctly as Fan Opening vs Air Filter Vent
+  const doc = generateEnclosureDrawing(params, 'a5052');
+  const labels = new Set(doc.holes.map((h) => h.typeLabel));
+  assert.ok(labels.has('Fan Opening'), '2D Drawing must label guardless fan as Fan Opening');
+  assert.ok(labels.has('Air Filter Vent'), '2D Drawing must label air filter as Air Filter Vent');
+});
+
+
 
 
 

@@ -511,12 +511,23 @@ export const EnclosureInspector: React.FC<EnclosureInspectorProps> = ({
                 [
                   { type: 'plc' as const, testId: 'add-plc-btn', label: t.addPlcBtn },
                   { type: 'rect' as const, testId: 'add-rect-btn', label: t.addRectBtn },
-                  { type: 'fan' as const, testId: 'add-fan-btn', label: t.addFanBtn },
+                  {
+                    type: 'fan' as const,
+                    testId: 'add-fan-btn',
+                    label: t.addFanBtn,
+                    override: {
+                      filterStyle: 'fan_only' as const,
+                      offsetY: activeTab === 'top' || activeTab === 'bottom' ? 0 : 120,
+                    },
+                  },
                   {
                     type: 'fan' as const,
                     testId: 'add-air-filter-btn',
                     label: t.addAirFilterBtn,
-                    override: { filterStyle: 'air_filter_only' as const },
+                    override: {
+                      filterStyle: 'air_filter_only' as const,
+                      offsetY: activeTab === 'top' || activeTab === 'bottom' ? 0 : -120,
+                    },
                   },
                   { type: 'switch' as const, testId: 'add-switch-btn', label: t.addSwitchBtn },
                   { type: 'cable' as const, testId: 'add-cable-btn', label: t.addCableBtn },
