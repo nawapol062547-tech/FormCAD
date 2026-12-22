@@ -752,8 +752,49 @@ function segmentIntersectsBox(
 }
 
 /**
- * Draws all cutouts belonging to a given cabinet face inside a 2D view rectangle
- * spanning [ox, ox + faceW*scale] x [oy, oy + faceH*scale], where +u is right and +v is up.
+ * Draws only the light background fills of cutouts belonging to a given cabinet face.
+ * Rendered BEFORE ordinate witness lines so witness lines pass continuously across
+ * rectangular and circular cutouts without being visually interrupted.
+ */
+function renderFaceCutoutFills(
+  face: FaceComputedCutouts,
+  holesForFace: DrawingHoleEntry[],
+  ox: number,
+  oy: number,
+  scale: number,
+): string {
+  const halfW = face.faceWidth / 2;
+  const halfH = face.faceHeight / 2;
+  const toX = (u: number) => ox + (halfW + u) * scale;
+  const toY = (v: number) => oy + (halfH - v) * scale;
+
+  const out: string[] = [];
+  for (const h of holesForFace) {
+    const cx = toX(h.offsetX);
+    const cy = toY(h.offsetY);
+    if ((h.category === 'plc' || h.category === 'rect') && h.width && h.height) {
+      const rw = h.width * scale;
+      const rh = h.height * scale;
+      const rx = (h.cornerRadius ?? 0) * scale;
+      const x = cx - rw / 2;
+      const y = cy - rh / 2;
+      out.push(
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${rx.toFixed(1)}" fill="#F8FAFC" stroke="none" />`,
+      );
+    } else if (h.diameter) {
+      const r = Math.max(1.8, (h.diameter / 2) * scale);
+      out.push(
+        `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#F8FAFC" stroke="none" />`,
+      );
+    }
+  }
+  return out.join('\n');
+}
+
+/**
+ * Draws all cutout outlines, centerlines, tags, and size callouts belonging to a given
+ * cabinet face inside a 2D view rectangle spanning [ox, ox + faceW*scale] x [oy, oy + faceH*scale],
+ * where +u is right and +v is up. Uses fill="none" so witness lines underneath stay unbroken.
  */
 function renderFaceCutouts(
   face: FaceComputedCutouts,
@@ -801,7 +842,7 @@ function renderFaceCutouts(
       const y = cy - rh / 2;
 
       out.push(
-        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${rx.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.4" />`,
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${rx.toFixed(1)}" fill="none" stroke="#111111" stroke-width="1.4" />`,
       );
       // Centerlines
       out.push(
@@ -818,7 +859,7 @@ function renderFaceCutouts(
     } else if (h.diameter) {
       const r = Math.max(1.8, (h.diameter / 2) * scale);
       out.push(
-        `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#F8FAFC" stroke="#111111" stroke-width="1.35" />`,
+        `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="#111111" stroke-width="1.35" />`,
       );
       // Center crosshair
       const cl = Math.max(r + 3.5, 5.5);
@@ -1508,6 +1549,9 @@ function renderSheet1Overview(
   body.push(
     `<polyline points="${(topX + tPx).toFixed(1)},${topBodyY.toFixed(1)} ${(topX + tPx).toFixed(1)},${(topBodyY + bodyPx - tPx).toFixed(1)} ${(topX + fw - tPx).toFixed(1)},${(topBodyY + bodyPx - tPx).toFixed(1)} ${(topX + fw - tPx).toFixed(1)},${topBodyY.toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
+  if (topHoles.length > 0) {
+    body.push(renderFaceCutoutFills(layout.faces.top, topHoles, topX, topBodyY, s));
+  }
   body.push(
     renderFaceCutouts(layout.faces.top, topHoles, topX, topBodyY, s, false, true, {
       minX: WORK_X + 8,
@@ -1533,6 +1577,7 @@ function renderSheet1Overview(
     `<rect x="${(frontX + tPx).toFixed(1)}" y="${(frontY + tPx).toFixed(1)}" width="${(fw - 2 * tPx).toFixed(1)}" height="${(fh - 2 * tPx).toFixed(1)}" fill="none" stroke="#475569" stroke-width="0.85" stroke-dasharray="4,2.5" />`,
   );
   if (frontHoles.length > 0) {
+    body.push(renderFaceCutoutFills(layout.faces.front, frontHoles, frontX, frontY, s));
     body.push(
       renderFaceEdgeOrdinates(layout.faces.front, frontHoles, frontX, frontY, s, {
         minXBound: WORK_X + 20,
@@ -1584,6 +1629,7 @@ function renderSheet1Overview(
     );
   }
   if (rightHoles.length > 0) {
+    body.push(renderFaceCutoutFills(layout.faces.right, rightHoles, rightX, rightY, s));
     body.push(
       renderFaceEdgeOrdinates(layout.faces.right, rightHoles, rightX, rightY, s, {
         minXBound: rightX - 18,
@@ -1701,7 +1747,10 @@ function renderDimensionedFaceDetailPanel(
     `<rect x="${(ox + tPx).toFixed(1)}" y="${(oy + tPx).toFixed(1)}" width="${Math.max(4, drawW - 2 * tPx).toFixed(1)}" height="${Math.max(4, drawH - 2 * tPx).toFixed(1)}" fill="none" stroke="#64748B" stroke-width="0.8" stroke-dasharray="4,2.5" />`,
   );
 
-  // Edge-to-center (circles) and edge-to-edge (rects) ordinate dimensions rendered underneath cutouts & labels
+  // Light cutout background fills rendered underneath ordinate witness lines so witness lines stay unbroken
+  out.push(renderFaceCutoutFills(face, holesForFace, ox, oy, s));
+
+  // Edge-to-center (circles) and edge-to-edge (rects) ordinate dimensions rendered on top of cutout fills
   out.push(
     renderFaceEdgeOrdinates(face, holesForFace, ox, oy, s, {
       minXBound: boxX + 16,
@@ -1711,7 +1760,7 @@ function renderDimensionedFaceDetailPanel(
     }),
   );
 
-  // Render cutouts with size labels on top of witness lines
+  // Render cutout strokes, centerlines, and size labels on top of witness lines
   out.push(
     renderFaceCutouts(face, holesForFace, ox, oy, s, false, true, {
       minX: boxX + 6,

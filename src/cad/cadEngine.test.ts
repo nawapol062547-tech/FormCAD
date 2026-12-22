@@ -1956,6 +1956,18 @@ test('generateEnclosureDrawing renders reference Title Block, overall dimensions
   assert.ok(sheet1.includes('2-Ø22'), 'Sheet 1 must show front switch hole size callout (2-Ø22)');
   assert.ok(sheet1.includes('2-Ø20.5'), 'Sheet 1 must show side cable hole size callout (2-Ø20.5)');
   assert.ok(!sheet1.includes('>133×83<'), 'Sheet 1 must not render WxH label inside rectangular cutouts');
+  // Cutout outlines must use fill="none" (with background fills drawn before witness lines)
+  // so vertical/horizontal ordinate witness lines pass continuously through rectangular & circular cutouts
+  const frontViewSvg = sheet1.split('<g id="view-front">')[1]?.split('</g>')[0] ?? '';
+  assert.ok(
+    frontViewSvg.includes('fill="#F8FAFC" stroke="none"') &&
+      frontViewSvg.includes('fill="none" stroke="#111111" stroke-width="1.4"'),
+    'Front View cutouts must draw light fill underneath witness lines and stroke-only outlines on top',
+  );
+  assert.ok(
+    !frontViewSvg.includes('fill="#F8FAFC" stroke="#111111"'),
+    'Front View cutouts must not use opaque fill+stroke on top of ordinate witness lines',
+  );
 
   // Verify every hole's tag, size, and datum coordinates appear across the generated sheets
   const allSvg = doc.sheets.map((s) => s.svg).join('\n');
